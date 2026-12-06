@@ -4707,7 +4707,8 @@
     messagingSenderId: "482024529164",
     appId: "1:482024529164:web:12653f15791aa76b38bd29"
   };
-  const SYNC_KEYS = ["gliim_products_v1", "gliim_orders_v1", "gliim_categories_v1", "gliim_bcv_v1", "gliim_customers_v1"];
+  // Las cuentas de clientes NO se sincronizan (privacidad: contienen datos personales y hashes).
+  const SYNC_KEYS = ["gliim_products_v1", "gliim_orders_v1", "gliim_categories_v1", "gliim_bcv_v1"];
   const SYNC_COL = "gliim";
   const lastLocalWrite = {};
   const syncTimers = {};
@@ -4812,7 +4813,7 @@
         });
         return JSON.stringify([...map.values()].sort((a, b) => (a.number || 0) - (b.number || 0)));
       }
-      if (key === "gliim_products_v1" || key === "gliim_customers_v1") {
+      if (key === "gliim_products_v1") {
         const local = JSON.parse(localStorage.getItem(key) || "[]");
         const remote = JSON.parse(incoming);
         if (!Array.isArray(remote)) return incoming;
@@ -4856,8 +4857,6 @@
         applyFilters();
         renderCart();
         admRenderBcv();
-      } else if (key === "gliim_customers_v1") {
-        accRender();
       }
     } catch (e) { console.warn("GLIIM apply:", e.message); }
   }
