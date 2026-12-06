@@ -4522,6 +4522,29 @@
       whatsapp, email, ...hash, carts: [], updatedAt: Date.now()
     };
 
+    // Cuenta real en Firebase Auth + perfil privado por usuario.
+    if (typeof firebase !== "undefined" && firebase.auth) {
+      try {
+        await firebase.auth().createUserWithEmailAndPassword(email, pass);
+      } catch (e) {
+        if (e.code === "auth/email-already-in-use") {
+          try { await firebase.auth().signInWithEmailAndPassword(email, pass); }
+          catch (e2) {
+            return accErr("acc-register-error", "Ese correo ya tiene una cuenta. Inicia sesión con tu contraseña.");
+          }
+        }
+      }
+      const u = firebase.auth().currentUser;
+      if (u) {
+        customer.firebaseUid = u.uid;
+        try {
+          await FB_DB.collection("users").doc(u.uid).set({
+            name, last, whatsapp, email, location, state, municipality, updatedAt: Date.now()
+          }, { merge: true });
+        } catch (e) {}
+      }
+    }
+
     // Verificación por correo con código de 4 dígitos.
     if (emailEnabled()) {
       const code = makeCode();
@@ -4561,7 +4584,8 @@
 
     // Acceso del administrador (se detecta sin mostrar sus datos)
     const adminAuth = admAuthData();
-    if (adminAuth && String(identifier).trim().toLowerCase() === String(adminAuth.user).trim().toLowerCase()) {
+    const idLower = String(identifier).trim().toLowerCase();
+    if (adminAuth && (idLower === String(adminAuth.user).trim().toLowerCase() || idLower === ADMIN_FB_EMAIL.toLowerCase())) {
       if (await admCheckAuth(adminAuth.user, pass)) {
         clearAttempts("customer");
         document.getElementById("account-login-form").reset();
@@ -4578,10 +4602,58 @@
       return accErr("acc-login-error", "WhatsApp o contraseña incorrectos.");
     }
 
+    // Acceso con correo: cuenta real de Firebase (funciona en cualquier dispositivo).
+    if (idLower.includes("@") && typeof firebase !== "undefined" && firebase.auth) {
+      try {
+        await firebase.auth().signInWithEmailAndPassword(idLower, pass);
+      } catch (e) {
+        registerFailure("customer");
+        return accErr("acc-login-error", "Correo o contraseña incorrectos.");
+      }
+      clearAttempts("customer");
+      const u = firebase.auth().currentUser;
+      let cust = accCustomers().find(
+        (c) => c.firebaseUid === u.uid || String(c.email || "").toLowerCase() === idLower
+      );
+      if (!cust) {
+        let prof = {};
+        try {
+          const doc = await FB_DB.collection("users").doc(u.uid).get();
+          if (doc.exists) prof = doc.data();
+        } catch (e) {}
+        cust = {
+          id: "c" + Date.now().toString(36),
+          name: prof.name || "", last: prof.last || "",
+          whatsapp: prof.whatsapp || "", email: prof.email || u.email || idLower,
+          location: prof.location || "", state: prof.state || "", municipality: prof.municipality || "",
+          firebaseUid: u.uid, firebaseAccount: true, activated: true, carts: [],
+          updatedAt: Date.now()
+        };
+        accSaveCustomers([...accCustomers(), cust]);
+      }
+      cust.firebaseUid = u.uid;
+      accUpdate(cust);
+      document.getElementById("account-login-form").reset();
+      if (remember) { localStorage.setItem(CUSTOMER_SESSION, cust.id); sessionStorage.removeItem(CUSTOMER_SESSION); }
+      else { sessionStorage.setItem(CUSTOMER_SESSION, cust.id); localStorage.removeItem(CUSTOMER_SESSION); }
+      accFillCheckout(cust);
+      accRender();
+      return;
+    }
+
     const customer = accCustomers().find((c) => normPhone(c.whatsapp) === normPhone(identifier));
     if (!customer || !(await accCheckPassword(customer, pass))) {
       registerFailure("customer");
       return accErr("acc-login-error", "WhatsApp o contraseña incorrectos.");
+    }
+    // Identidad real en Firebase (si está disponible).
+    if (typeof firebase !== "undefined" && firebase.auth && customer.email) {
+      try {
+        const cur = firebase.auth().currentUser;
+        if (!cur || cur.email !== customer.email) await firebase.auth().signInWithEmailAndPassword(customer.email, pass);
+        customer.firebaseUid = firebase.auth().currentUser.uid;
+        accUpdate(customer);
+      } catch (e) {}
     }
     clearAttempts("customer");
     if (emailEnabled() && customer.activated === false) {
@@ -4654,6 +4726,10 @@
     }
     Object.assign(customer, await accMakeHash(pass));
     accUpdate(customer);
+    if (typeof firebase !== "undefined" && firebase.auth && firebase.auth().currentUser &&
+        String(firebase.auth().currentUser.email || "").toLowerCase() === String(customer.email || "").toLowerCase()) {
+      try { await firebase.auth().currentUser.updatePassword(pass); } catch (e) {}
+    }
     document.getElementById("account-recover-form").reset();
     document.getElementById("account-recover-form").hidden = true;
     document.getElementById("account-login-form").hidden = false;
