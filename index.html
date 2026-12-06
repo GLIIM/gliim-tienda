@@ -1049,6 +1049,16 @@
     background: var(--surface); outline: none;
   }
   .adm-variant-prices input:focus { border-color: var(--brand); }
+  .adm-variant-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .adm-variant-stock {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 9px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--fg-muted);
+  }
+  .adm-variant-stock input {
+    width: 70px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px;
+    font: inherit; font-size: 11px; letter-spacing: 0; text-transform: none; color: var(--fg);
+  }
   .adm-variant-soldout {
     display: inline-flex; align-items: center; gap: 5px;
     font-size: 9px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
@@ -1909,6 +1919,7 @@
       price: v.price != null ? Number(v.price) : (Number(p.price) || 0),
       mayor: v.mayor != null ? Number(v.mayor) : (Number(p.mayor) || 0),
       granMayor: v.granMayor != null ? Number(v.granMayor) : (p.granMayor != null ? Number(p.granMayor) : (Number(p.mayor) || 0)),
+      stock: v.stock == null ? null : Math.max(0, Number(v.stock) || 0),
       soldOut: !!v.soldOut
     })) : [];
     return {
@@ -2249,16 +2260,20 @@
     return ORDERS.reduce((max, o) => Math.max(max, Number(o.number) || 0), 0) + 1;
   }
 
-  function reservedQty(productId) {
+  function reservedQty(productId, variantId) {
     return ORDERS
       .filter((o) => o.status === "pending")
       .reduce((sum, o) => sum + (o.items || [])
-        .filter((i) => i.productId === productId)
+        .filter((i) => i.productId === productId && (!variantId || i.variantId === variantId))
         .reduce((x, i) => x + Number(i.qty || 0), 0), 0);
   }
 
   // Disponibles = stock - lo reservado por pedidos pendientes (aún no pagados).
-  function availableFor(product) {
+  // Si el modelo tiene cantidad propia, se usa la del modelo.
+  function availableFor(product, variant) {
+    if (variant && variant.stock != null) {
+      return Math.max(0, Number(variant.stock) - reservedQty(product.id, variant.id));
+    }
     if (!product || product.stock == null) return null;
     return Math.max(0, Number(product.stock) - reservedQty(product.id));
   }
@@ -2358,13 +2373,14 @@
     const parts = String(id).split("::");
     const product = PRODUCTS.find((p) => p.id === parts[0]);
     if (!product) return null;
-    if (availableFor(product) === 0) return null; // sin inventario disponible
-    const base = { productId: product.id, category: product.category || "Sin categoría" };
+    const base = { productId: product.id, variantId: parts[1] || "", category: product.category || "Sin categoría" };
     if (parts[1]) {
       const variant = (product.variants || []).find((v) => v.id === parts[1]);
       if (!variant || variant.soldOut || product.soldOut) return null;
+      if (availableFor(product, variant) === 0) return null; // sin inventario del modelo
       return { ...base, code: variant.code || product.code || "", name: product.name, variantName: variant.name, price: variant.price, mayor: variant.mayor, granMayor: variant.granMayor, img: variant.img || product.img };
     }
+    if (availableFor(product) === 0) return null; // sin inventario disponible
     if (product.soldOut || (product.variants || []).length) return null;
     return { ...base, code: product.code || "", name: product.name, variantName: "", price: product.price, mayor: product.mayor, granMayor: product.granMayor, img: product.img };
   }
@@ -2413,7 +2429,8 @@
       return;
     }
     const product = PRODUCTS.find((p) => p.id === line.productId);
-    const avail = availableFor(product);
+    const variant = product && line.variantId ? (product.variants || []).find((v) => v.id === line.variantId) : null;
+    const avail = availableFor(product, variant);
     const inCart = cart.filter((c) => c.id === id).reduce((n, c) => n + c.qty, 0);
     if (avail != null && inCart >= avail) {
       showToast(avail > 0 ? "Solo quedan " + avail + " disponibles" : "Producto agotado");
@@ -2464,7 +2481,9 @@
     if (!item) return;
     if (delta > 0) {
       const line = resolveLine(id);
-      const avail = line ? availableFor(PRODUCTS.find((p) => p.id === line.productId)) : null;
+      const prod = line ? PRODUCTS.find((p) => p.id === line.productId) : null;
+      const variant = prod && line.variantId ? (prod.variants || []).find((v) => v.id === line.variantId) : null;
+      const avail = line ? availableFor(prod, variant) : null;
       if (avail != null && item.qty >= avail) {
         showToast(avail > 0 ? "Solo quedan " + avail + " disponibles" : "Producto agotado");
         return;
@@ -2661,17 +2680,22 @@
     if (!p || !p.variants.length) return;
     document.getElementById("models-title").textContent = p.name;
     document.getElementById("models-sub").textContent = p.variants.length + (p.variants.length === 1 ? " modelo" : " modelos") + " · " + TIER_LABEL[priceTier].toLowerCase() + (availableFor(p) != null ? " · Disponibles " + availableFor(p) : "");
-    document.getElementById("models-body").innerHTML = p.variants.map((v) => `
-      <div class="model-card ${v.soldOut ? "is-soldout" : ""}">
+    document.getElementById("models-body").innerHTML = p.variants.map((v) => {
+      const avail = availableFor(p, v);
+      const out = v.soldOut || avail === 0;
+      return `
+      <div class="model-card ${out ? "is-soldout" : ""}">
         <div class="model-thumb">${v.img ? `<img src="${esc(v.img)}" alt="${esc(v.name)}" loading="lazy" />` : esc(v.name.slice(0, 1).toUpperCase())}</div>
         <p class="model-name">${esc(v.name)}</p>
         ${v.code ? `<p class="model-code">#${esc(v.code)}</p>` : ""}
         <p class="model-price">${usd(activeUnit(v))}</p>
         ${tierChipsHtml(v)}
-        ${v.soldOut
+        ${avail != null ? `<p class="model-code">${out ? "Agotado" : "Disponibles " + avail}</p>` : ""}
+        ${out
           ? `<button class="model-add" type="button" disabled>Agotado</button>`
           : `<button class="model-add" type="button" data-add="${esc(p.id)}::${esc(v.id)}">Agregar</button>`}
-      </div>`).join("");
+      </div>`;
+    }).join("");
     document.getElementById("models-overlay").hidden = false;
     document.getElementById("models-modal").hidden = false;
     document.body.classList.add("cart-open");
@@ -2878,6 +2902,7 @@
       customerId: buyer ? buyer.id : null,
       items: items.map((it) => ({
         productId: it.line.productId,
+        variantId: it.line.variantId || "",
         code: it.line.code || "",
         name: it.line.name,
         variantName: it.line.variantName || "",
@@ -3264,17 +3289,23 @@
             <input type="text" inputmode="decimal" placeholder="Mayor (hereda)" maxlength="12" value="${admEscape(v.mayor)}" data-vfield="mayor" aria-label="Precio al mayor del modelo" />
             <input type="text" inputmode="decimal" placeholder="Gran mayor" maxlength="12" value="${admEscape(v.granMayor)}" data-vfield="granMayor" aria-label="Precio al gran mayor del modelo" />
           </div>
-          <label class="adm-variant-soldout">
-            <input type="checkbox" data-vfield="soldOut" ${v.soldOut ? "checked" : ""} />
-            Agotado
-          </label>
+          <div class="adm-variant-meta">
+            <label class="adm-variant-soldout">
+              <input type="checkbox" data-vfield="soldOut" ${v.soldOut ? "checked" : ""} />
+              Agotado
+            </label>
+            <label class="adm-variant-stock">
+              Cantidad
+              <input type="number" inputmode="numeric" min="0" step="1" placeholder="Hereda" value="${admEscape(v.stock)}" data-vfield="stock" aria-label="Cantidad en inventario del modelo" />
+            </label>
+          </div>
           <span class="adm-variant-code">${v.code ? "#" + admEscape(v.code) : "código automático"}</span>
         </div>
       </div>`).join("");
   }
 
   adm("adm-add-variant").addEventListener("click", () => {
-    admVariants.push({ id: admUid(), name: "", img: "", price: "", mayor: "", granMayor: "", soldOut: false });
+    admVariants.push({ id: admUid(), name: "", img: "", price: "", mayor: "", granMayor: "", stock: "", soldOut: false });
     admRenderVariants();
   });
 
@@ -3362,6 +3393,7 @@
         price: String(v.price || "").trim() ? admParsePrice(v.price) : null,
         mayor: String(v.mayor || "").trim() ? admParsePrice(v.mayor) : null,
         granMayor: String(v.granMayor || "").trim() ? admParsePrice(v.granMayor) : null,
+        stock: String(v.stock ?? "").trim() !== "" ? Math.max(0, parseInt(v.stock, 10) || 0) : null,
         soldOut: !!v.soldOut
       }));
 
@@ -3427,6 +3459,7 @@
       price: v.price != null ? String(v.price).replace(".", ",") : "",
       mayor: v.mayor != null ? String(v.mayor).replace(".", ",") : "",
       granMayor: v.granMayor != null ? String(v.granMayor).replace(".", ",") : "",
+      stock: v.stock != null ? String(v.stock) : "",
       soldOut: !!v.soldOut
     }));
     admRenderVariants();
@@ -3667,6 +3700,7 @@
               price: v.price != null && v.price !== "" ? num(v.price) : null,
               mayor: v.mayor != null && v.mayor !== "" ? num(v.mayor) : null,
               granMayor: (() => { const g = v.granMayor != null && v.granMayor !== "" ? num(v.granMayor) : null; if (g == null) return null; const m = v.mayor != null && v.mayor !== "" ? num(v.mayor) : num(p.mayor); return m > 0 ? Math.min(g, m) : null; })(),
+              stock: v.stock != null && v.stock !== "" ? Math.max(0, Math.floor(num(v.stock))) : null,
               soldOut: !!v.soldOut,
               img: /^(data:image\/(png|jpe?g|webp|gif);base64,|assets\/|https?:\/\/)/i.test(vImg) ? vImg : ""
             };
