@@ -4052,6 +4052,9 @@
   /* Re-renderizar cuenta tras recargar (F5)/restaurar: la sesión persiste; no se cierra salvo logout. */
   window.addEventListener('pageshow', accRender);
   document.addEventListener('DOMContentLoaded', accRender);
+
+  /* Admin: si hay sesión persistente, reabrir panel sin pedir login tras F5/reinicio. Solo 'Cerrar sesión' la quita. */
+  window.addEventListener('pageshow', () => { if (localStorage.getItem(ADMIN_SESSION) === '1' && admAuthData()) admOpen(); });
 </script>
 </body>
 </html>
