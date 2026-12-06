@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'nonce-gliim2026'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https: file:; connect-src 'self'; object-src 'none'; base-uri 'none'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'nonce-gliim2026'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: file:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; worker-src 'none'; manifest-src 'none'" />
+<meta name="referrer" content="no-referrer" />
 <title>GLIIM · Bisutería en acero inoxidable y laminado de oro 18k</title>
 <meta name="description" content="GLIIM · Bisutería en acero inoxidable y laminado de oro 18k en Caracas. Envíos nacionales por MRW, ZOOM y LAE. Entregas personales en el Centro de Caracas." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -2783,14 +2784,14 @@
         </label>
         <div class="adm-variant-body">
           <div class="adm-variant-top">
-            <input type="text" placeholder="Modelo ${i + 1} · nombre" value="${admEscape(v.name)}" data-vfield="name" />
+            <input type="text" placeholder="Modelo ${i + 1} · nombre" value="${admEscape(v.name)}" maxlength="80" data-vfield="name" />
             <button class="adm-variant-remove" type="button" data-vremove="${esc(v.id)}" aria-label="Eliminar modelo">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
             </button>
           </div>
           <div class="adm-variant-prices">
-            <input type="text" inputmode="decimal" placeholder="Detal (hereda)" value="${admEscape(v.price)}" data-vfield="price" aria-label="Precio al detal del modelo" />
-            <input type="text" inputmode="decimal" placeholder="Mayor (hereda)" value="${admEscape(v.mayor)}" data-vfield="mayor" aria-label="Precio al mayor del modelo" />
+            <input type="text" inputmode="decimal" placeholder="Detal (hereda)" maxlength="12" value="${admEscape(v.price)}" data-vfield="price" aria-label="Precio al detal del modelo" />
+            <input type="text" inputmode="decimal" placeholder="Mayor (hereda)" maxlength="12" value="${admEscape(v.mayor)}" data-vfield="mayor" aria-label="Precio al mayor del modelo" />
           </div>
           <label class="adm-variant-soldout">
             <input type="checkbox" data-vfield="soldOut" ${v.soldOut ? "checked" : ""} />
@@ -3230,8 +3231,15 @@
   adm("adm-login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     adm("adm-login-error").hidden = true;
+    if (tooManyAttempts("admin")) {
+      return admAuthError("adm-login-error", "Demasiados intentos. Espera un minuto antes de reintentar.");
+    }
     const ok = await admCheckAuth(adm("adm-login-user").value, adm("adm-login-pass").value);
-    if (!ok) return admAuthError("adm-login-error", "Usuario o contraseña incorrectos.");
+    if (!ok) {
+      registerFailure("admin");
+      return admAuthError("adm-login-error", "Usuario o contraseña incorrectos.");
+    }
+    clearAttempts("admin");
     const remember = adm("adm-remember").checked;
     adm("adm-login-form").reset();
     admEnter(remember);
@@ -3438,6 +3446,18 @@
     accSaveCustomers(accCustomers().map((c) => (c.id === customer.id ? customer : c)));
   }
   const normPhone = (s) => String(s || "").replace(/[^0-9]/g, "");
+  const loginAttempts = { admin: [], customer: [] };
+  const MAX_ATTEMPTS = 5;
+  const ATTEMPT_WINDOW = 60000;
+  function tooManyAttempts(key) {
+    const now = Date.now();
+    loginAttempts[key] = (loginAttempts[key] || []).filter((t) => now - t < ATTEMPT_WINDOW);
+    return loginAttempts[key].length >= MAX_ATTEMPTS;
+  }
+  function registerFailure(key) {
+    (loginAttempts[key] = loginAttempts[key] || []).push(Date.now());
+  }
+  function clearAttempts(key) { loginAttempts[key] = []; }
   function accErr(id, msg) {
     const el = document.getElementById(id);
     el.textContent = msg;
@@ -3595,10 +3615,15 @@
     const remember = document.getElementById("acc-login-remember").checked;
     document.getElementById("acc-login-error").hidden = true;
 
+    if (tooManyAttempts("customer")) {
+      return accErr("acc-login-error", "Demasiados intentos. Espera un minuto antes de reintentar.");
+    }
+
     // Acceso del administrador (se detecta sin mostrar sus datos)
     const adminAuth = admAuthData();
     if (adminAuth && String(identifier).trim().toLowerCase() === String(adminAuth.user).trim().toLowerCase()) {
       if (await admCheckAuth(adminAuth.user, pass)) {
+        clearAttempts("customer");
         document.getElementById("account-login-form").reset();
         accClose();
         if (remember) localStorage.setItem(ADMIN_SESSION, "1");
@@ -3609,13 +3634,16 @@
         admEnter(remember);
         return;
       }
+      registerFailure("customer");
       return accErr("acc-login-error", "WhatsApp o contraseña incorrectos.");
     }
 
     const customer = accCustomers().find((c) => normPhone(c.whatsapp) === normPhone(identifier));
     if (!customer || !(await accCheckPassword(customer, pass))) {
+      registerFailure("customer");
       return accErr("acc-login-error", "WhatsApp o contraseña incorrectos.");
     }
+    clearAttempts("customer");
     if (remember) {
       localStorage.setItem(CUSTOMER_SESSION, customer.id);
       sessionStorage.removeItem(CUSTOMER_SESSION);
@@ -3693,6 +3721,19 @@
     sessionStorage.removeItem(CUSTOMER_SESSION);
     accRender();
     showToast("Sesión cerrada");
+  });
+
+  /* Límites de entrada (higiene de datos) */
+  Object.entries({
+    "co-name": 80, "co-last": 80, "co-cedula": 15, "co-phone": 20, "co-location": 160, "co-note": 200,
+    "acc-name": 60, "acc-last": 60, "acc-location": 160, "acc-municipality": 80, "acc-phone": 20, "acc-pass": 80,
+    "acc-login-phone": 60, "acc-login-pass": 100, "acc-new-pass": 80, "acc-new-pass2": 80,
+    "adm-name": 120, "adm-code": 20, "adm-new-cat": 40, "adm-bcv": 15,
+    "adm-login-user": 60, "adm-login-pass": 100, "adm-new-pass": 80, "adm-new-pass2": 80,
+    "search-input": 60, "adm-search": 60, "adm-code-search": 40, "adm-order-text": 20000
+  }).forEach(([id, max]) => {
+    const el = document.getElementById(id);
+    if (el) el.maxLength = max;
   });
 </script>
 </body>
