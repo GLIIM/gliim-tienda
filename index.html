@@ -3340,7 +3340,9 @@
   }
 
   function admEnter(remember) {
-    if (remember) localStorage.setItem(ADMIN_SESSION, "1");
+    // Sesión de admin siempre persistente; solo "Cerrar sesión" la quita.
+    localStorage.setItem(ADMIN_SESSION, "1");
+    if (remember !== undefined) { /* "Mantener sesión iniciada" garantiza guardarla */ }
     adm("adm-login").hidden = true;
     adm("adm-content").hidden = false;
     adm("adm-logout").hidden = false;
@@ -3842,13 +3844,11 @@
       accShowActivation(customer, "Revisa el código que enviamos a " + customer.email + " (puedes reenviarlo).");
       return;
     }
-    if (remember) {
-      localStorage.setItem(CUSTOMER_SESSION, customer.id);
-      sessionStorage.removeItem(CUSTOMER_SESSION);
-    } else {
-      sessionStorage.setItem(CUSTOMER_SESSION, customer.id);
-      localStorage.removeItem(CUSTOMER_SESSION);
-    }
+    // Sesión siempre persistente (localStorage): no se cierra al recargar (F5) ni al reiniciar.
+    // Solo se cierra con el botón "Cerrar sesión". "Mantener sesión iniciada" garantiza guardarla.
+    localStorage.setItem(CUSTOMER_SESSION, customer.id);
+    sessionStorage.removeItem(CUSTOMER_SESSION);
+    if (remember) localStorage.setItem(CUSTOMER_SESSION + "_remember", "1");
     document.getElementById("account-login-form").reset();
     accFillCheckout(customer);
     accRender();
@@ -4027,8 +4027,10 @@
   });
 
   document.getElementById("acc-logout").addEventListener("click", () => {
+    // La sesión SOLO se cierra aquí ("Cerrar sesión").
     localStorage.removeItem(CUSTOMER_SESSION);
     sessionStorage.removeItem(CUSTOMER_SESSION);
+    localStorage.removeItem(CUSTOMER_SESSION + "_remember");
     accRender();
     showToast("Sesión cerrada");
   });
@@ -4046,6 +4048,10 @@
     const el = document.getElementById(id);
     if (el) el.maxLength = max;
   });
+
+  /* Re-renderizar cuenta tras recargar (F5)/restaurar: la sesión persiste; no se cierra salvo logout. */
+  window.addEventListener('pageshow', accRender);
+  document.addEventListener('DOMContentLoaded', accRender);
 </script>
 </body>
 </html>
