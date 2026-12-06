@@ -3760,7 +3760,7 @@
   });
 
   adm("adm-export").addEventListener("click", () => {
-    const data = { version: 2, bcv: localStorage.getItem(BCV_KEY) || "", categories: CATEGORIES, products: admProducts };
+    const data = { version: 2, bcv: localStorage.getItem(BCV_KEY) || "", categories: CATEGORIES, products: admProducts, orders: ORDERS };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -3837,10 +3837,54 @@
           day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
         }));
       }
+      if (Array.isArray(data.orders)) {
+        const str = (v, max) => String(v ?? "").slice(0, max);
+        const onum = (v) => { const n = Number(v); return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0; };
+        const imported = data.orders.slice(0, 5000).map((o) => {
+          if (!o || typeof o !== "object") return null;
+          return {
+            id: str(o.id, 60) || "imp" + Math.random().toString(36).slice(2, 8),
+            number: Math.max(0, parseInt(o.number, 10) || 0),
+            createdAt: str(o.createdAt, 30) || new Date().toISOString(),
+            status: ["pending", "paid", "returned"].includes(o.status) ? o.status : "pending",
+            shipping: ["pending", "sent", "received"].includes(o.shipping) ? o.shipping : "pending",
+            tier: ["detal", "mayor", "gran"].includes(o.tier) ? o.tier : "detal",
+            total: onum(o.total),
+            bcv: onum(o.bcv),
+            customerId: o.customerId ? str(o.customerId, 60) : null,
+            items: Array.isArray(o.items) ? o.items.slice(0, 200).map((i) => ({
+              productId: str(i && i.productId, 60),
+              variantId: str(i && i.variantId, 60),
+              code: str(i && i.code, 30),
+              name: str(i && i.name, 120),
+              variantName: str(i && i.variantName, 80),
+              qty: Math.max(1, parseInt(i && i.qty, 10) || 1),
+              unit: onum(i && i.unit)
+            })).filter((i) => i.name) : [],
+            client: (o.client && typeof o.client === "object") ? {
+              name: str(o.client.name, 80), last: str(o.client.last, 80), cedula: str(o.client.cedula, 30),
+              phone: str(o.client.phone, 30), location: str(o.client.location, 200),
+              delivery: o.client.delivery === "envio" ? "envio" : "personal",
+              agency: str(o.client.agency, 20), agencyCode: str(o.client.agencyCode, 40),
+              agencyAddress: str(o.client.agencyAddress, 200), note: str(o.client.note, 300)
+            } : {},
+            paidAt: o.paidAt ? str(o.paidAt, 30) : null,
+            returnedAt: o.returnedAt ? str(o.returnedAt, 30) : null,
+            sentAt: o.sentAt ? str(o.sentAt, 30) : null,
+            receivedAt: o.receivedAt ? str(o.receivedAt, 30) : null
+          };
+        }).filter(Boolean);
+        const byId = new Map(ORDERS.map((o) => [o.id, o]));
+        imported.forEach((o) => byId.set(o.id, o));
+        ORDERS = [...byId.values()].sort((a, b) => (a.number || 0) - (b.number || 0));
+        saveOrders();
+      }
       admSave();
       admResetForm();
       admRenderList();
       admRenderBcv();
+      admRenderOrders();
+      admRenderFinance();
       admRefreshShop();
     } catch (err) {
       alert("No pudimos leer el respaldo: " + err.message);
