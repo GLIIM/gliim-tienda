@@ -3304,7 +3304,9 @@
     admPanel.hidden = false;
     document.body.classList.add("admin-open");
     admPanel.scrollTop = 0;
-    if (localStorage.getItem(ADMIN_SESSION) === "1" && admAuthData()) {
+    const cur = typeof firebase !== "undefined" && firebase.auth ? firebase.auth().currentUser : null;
+    const secure = cur && cur.email === ADMIN_FB_EMAIL;
+    if (localStorage.getItem(ADMIN_SESSION) === "1" && secure) {
       admEnter();
     } else {
       admShowLogin();
@@ -3893,19 +3895,19 @@
 
   /* ------------------ Acceso del administrador ------------------ */
   const ADMIN_KEY = "gliim_admin_v1";
+  // Cuenta real del admin en Firebase Auth (la contraseña ya no vive en la página).
+  const ADMIN_FB_EMAIL = "egmodas24@gmail.com";
   const ADMIN_SESSION = "gliim_admin_session";
 
-  const DEFAULT_AUTH = {
-    user: "emilianagelvis",
-    salt: "gliim-2026",
-    sha: "81c6d3f7986b2225a65350f3eead053a40e5a86073d7a71030674c6cc90105df",
-    fb: "fb680b3e0"
-  };
+  // Solo el nombre de usuario: la contraseña del admin se valida en Firebase Auth.
+  const DEFAULT_AUTH = { user: "emilianagelvis" };
 
   function admAuthData() {
+    // Nunca se leen hashes del almacenamiento: solo el nombre de usuario.
     try {
-      return JSON.parse(localStorage.getItem(ADMIN_KEY) || "null") || DEFAULT_AUTH;
-    } catch (e) { return DEFAULT_AUTH; }
+      const saved = JSON.parse(localStorage.getItem(ADMIN_KEY) || "null");
+      return { user: (saved && saved.user) || DEFAULT_AUTH.user };
+    } catch (e) { return { user: DEFAULT_AUTH.user }; }
   }
 
   function admFallbackHash(text) {
@@ -3922,23 +3924,26 @@
     return null;
   }
 
-  async function admStoreAuth(user, pass) {
-    const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
-    localStorage.setItem(ADMIN_KEY, JSON.stringify({
-      user,
-      salt,
-      sha: await admSha(salt + pass),
-      fb: admFallbackHash(salt + pass)
-    }));
+  async function admChangePassword(pass) {
+    if (typeof firebase === "undefined" || !firebase.auth) throw new Error("Sin conexión segura.");
+    const user = firebase.auth().currentUser;
+    if (!user || user.email !== ADMIN_FB_EMAIL) throw new Error("Vuelve a iniciar sesión como administrador.");
+    await user.updatePassword(pass);
   }
 
   async function admCheckAuth(user, pass) {
-    const data = admAuthData();
-    if (!data) return false;
-    if (String(data.user || "").trim().toLowerCase() !== String(user || "").trim().toLowerCase()) return false;
-    const sha = await admSha(data.salt + pass);
-    if (sha && data.sha) return sha === data.sha;
-    return admFallbackHash(data.salt + pass) === data.fb;
+    const known = String(admAuthData().user || "").trim().toLowerCase();
+    const id = String(user || "").trim().toLowerCase();
+    if (id !== known && id !== ADMIN_FB_EMAIL.toLowerCase()) return false;
+    // La contraseña se valida SOLO en Firebase Auth: no hay hash en la página.
+    if (typeof firebase === "undefined" || !firebase.auth) return false;
+    try {
+      await firebase.auth().signInWithEmailAndPassword(ADMIN_FB_EMAIL, pass);
+      return true;
+    } catch (e) {
+      console.warn("GLIIM admin auth:", e.code || e.message);
+      return false;
+    }
   }
 
   function admAuthError(id, msg) {
@@ -3974,6 +3979,11 @@
 
   function admLogout() {
     localStorage.removeItem(ADMIN_SESSION);
+    if (typeof firebase !== "undefined" && firebase.auth) {
+      firebase.auth().signOut()
+        .then(() => firebase.auth().signInAnonymously())
+        .catch(() => {});
+    }
     adm("adm-remember").checked = false;
     adm("adm-login-form").reset();
     adm("adm-login-error").hidden = true;
@@ -4004,11 +4014,13 @@
     adm("adm-pass-error").hidden = true;
     if (p1.length < 8) return admAuthError("adm-pass-error", "La contraseña debe tener al menos 8 caracteres.");
     if (p1 !== p2) return admAuthError("adm-pass-error", "Las contraseñas no coinciden.");
-    const data = admAuthData();
-    if (!data) return;
-    await admStoreAuth(data.user, p1);
-    adm("adm-pass-form").reset();
-    alert("Contraseña actualizada.");
+    try {
+      await admChangePassword(p1);
+      adm("adm-pass-form").reset();
+      alert("Contraseña actualizada.");
+    } catch (err) {
+      admAuthError("adm-pass-error", "No se pudo cambiar: " + (err.message || err.code || "error"));
+    }
   });
 
   /* ------------------ Preparar pedido ------------------ */
@@ -4828,10 +4840,13 @@
     try {
       firebase.initializeApp(FIREBASE_CONFIG);
       FB_DB = firebase.firestore();
+      let syncUnsubs = [];
       firebase.auth().onAuthStateChanged((user) => {
+        syncUnsubs.forEach((u) => { try { u(); } catch (e) {} });
+        syncUnsubs = [];
         if (!user) return;
         SYNC_KEYS.forEach((key) => {
-          FB_DB.collection(SYNC_COL).doc(key).onSnapshot(async (snap) => {
+          syncUnsubs.push(FB_DB.collection(SYNC_COL).doc(key).onSnapshot(async (snap) => {
             if (!snap.exists) {
               const local = localStorage.getItem(key);
               if (local != null) syncUpload(key, local);
@@ -4855,10 +4870,17 @@
             try { localStorage.setItem(key, merged); } finally { SYNC_MUTE = false; }
             if (merged !== incoming) syncUpload(key, merged);
             syncApply(key);
-          }, (err) => console.warn("GLIIM sync:", err.message));
+          }, (err) => console.warn("GLIIM sync:", err.message)));
         });
       });
-      firebase.auth().signInAnonymously().catch((e) => console.warn("GLIIM auth:", e.message));
+      // Si el admin tiene sesión, Firebase restaura su cuenta real; si no, sesión anónima.
+      if (localStorage.getItem("gliim_admin_session") !== "1") {
+        firebase.auth().signInAnonymously().catch((e) => console.warn("GLIIM auth:", e.message));
+      } else {
+        setTimeout(() => {
+          if (!firebase.auth().currentUser) firebase.auth().signInAnonymously().catch(() => {});
+        }, 4000);
+      }
       hookLocalWrites();
     } catch (e) { console.warn("GLIIM firebase:", e.message); }
   }
@@ -4969,6 +4991,9 @@
     } catch (e) { console.warn("GLIIM apply:", e.message); }
   }
 
+  // Los hashes del admin ya no se usan: la contraseña vive en Firebase Auth.
+  try { localStorage.removeItem(ADMIN_KEY); } catch (e) {}
+
   initRealtime();
 
   /* Re-renderizar cuenta tras recargar (F5)/restaurar: la sesión persiste; no se cierra salvo logout. */
@@ -4976,7 +5001,14 @@
   document.addEventListener('DOMContentLoaded', accRender);
 
   /* Admin: si hay sesión persistente, reabrir panel sin pedir login tras F5/reinicio. Solo 'Cerrar sesión' la quita. */
-  window.addEventListener('pageshow', () => { if (localStorage.getItem(ADMIN_SESSION) === '1' && admAuthData()) admOpen(); });
+  window.addEventListener('pageshow', () => {
+    if (localStorage.getItem('gliim_admin_session') !== '1') return;
+    if (typeof firebase === 'undefined' || !firebase.auth) return;
+    const unsub = firebase.auth().onAuthStateChanged((u) => {
+      unsub();
+      if (u && u.email === ADMIN_FB_EMAIL && document.getElementById('admin-panel').hidden) admOpen();
+    });
+  });
 </script>
 </body>
 </html>
