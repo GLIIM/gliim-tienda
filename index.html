@@ -4722,15 +4722,22 @@
       firebase.auth().onAuthStateChanged((user) => {
         if (!user) return;
         SYNC_KEYS.forEach((key) => {
-          FB_DB.collection(SYNC_COL).doc(key).onSnapshot((snap) => {
+          FB_DB.collection(SYNC_COL).doc(key).onSnapshot(async (snap) => {
             if (!snap.exists) {
               const local = localStorage.getItem(key);
               if (local != null) syncUpload(key, local);
               return;
             }
             const data = snap.data() || {};
-            if (data.value == null) return;
-            const incoming = String(data.value);
+            let incoming = data.value != null ? String(data.value) : null;
+            if (incoming == null && Number(data.chunks) > 0) {
+              // Documento grande partido en trozos: se rearma completo.
+              const parts = await Promise.all([...Array(Number(data.chunks)).keys()].map((i) =>
+                FB_DB.collection(SYNC_COL).doc(key + "__" + i).get()));
+              if (parts.some((p) => !p.exists)) return; // todavía subiendo
+              incoming = parts.map((p) => String((p.data() || {}).value || "")).join("");
+            }
+            if (incoming == null) return;
             if (incoming === localStorage.getItem(key)) return;
             if (Number(data.updatedAt) && Number(data.updatedAt) <= (lastLocalWrite[key] || 0)) return;
             const merged = syncMerge(key, incoming);
@@ -4757,12 +4764,31 @@
     };
   }
 
-  function syncUpload(key, value) {
+  const SYNC_MAX = 800000; // margen bajo el límite de ~1 MB por documento
+
+  async function syncUpload(key, value) {
     if (!FB_DB) return;
     const updatedAt = Date.now();
     lastLocalWrite[key] = updatedAt;
-    FB_DB.collection(SYNC_COL).doc(key).set({ value: String(value), updatedAt })
-      .catch((e) => console.warn("GLIIM upload:", e.message));
+    const str = String(value);
+    const col = FB_DB.collection(SYNC_COL);
+    try {
+      const prev = await col.doc(key).get();
+      const prevChunks = (prev.exists && Number(prev.data().chunks)) || 0;
+      if (str.length <= SYNC_MAX) {
+        await col.doc(key).set({ value: str, updatedAt });
+        for (let i = 0; i < prevChunks; i++) await col.doc(key + "__" + i).delete();
+      } else {
+        const chunks = [];
+        for (let i = 0; i < str.length; i += SYNC_MAX) chunks.push(str.slice(i, i + SYNC_MAX));
+        const batch = FB_DB.batch();
+        chunks.forEach((c, i) => batch.set(col.doc(key + "__" + i), { part: i, value: c, updatedAt }));
+        await batch.commit();
+        // el manifiesto se escribe al final: nunca se lee a medias
+        await col.doc(key).set({ chunks: chunks.length, updatedAt });
+        for (let i = chunks.length; i < prevChunks; i++) await col.doc(key + "__" + i).delete();
+      }
+    } catch (e) { console.warn("GLIIM upload:", e.message); }
   }
 
   // Une lo local con lo remoto para no perder pedidos ni productos.
