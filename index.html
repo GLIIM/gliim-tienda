@@ -692,6 +692,13 @@
     white-space: nowrap;
   }
   .tier.active { background: var(--fg); border-color: var(--fg); color: #fff; }
+  .product-stock {
+    margin-top: 5px; align-self: flex-start;
+    font-size: 9px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase;
+    color: #146c2e; background: #e2f6e8; border: 1px solid #b7e3c4;
+    border-radius: 999px; padding: 2px 8px;
+  }
+  .product-stock.empty { color: #8a3243; background: #f3e8ea; border-color: #e6c3cb; }
   .product-code {
     margin-top: 5px; align-self: flex-start;
     font-size: 9px; font-weight: 800; letter-spacing: .08em;
@@ -2174,6 +2181,7 @@
             ${bcvRate ? `<span class="product-bs">Bs. ${(activeUnit(p) * bcvRate).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>` : ""}
           </div>
           ${tierChipsHtml(p)}
+          ${p.stock != null ? `<span class="product-stock${availableFor(p) === 0 ? " empty" : ""}">${availableFor(p) === 0 ? "Agotado" : "Disponibles " + availableFor(p)}</span>` : ""}
           ${p.material ? `<span class="product-material">${esc(p.material)}</span>` : ""}
           ${p.code ? `<span class="product-code">#${esc(p.code)}</span>` : ""}
           ${p.variants.length
@@ -2634,7 +2642,7 @@
     const p = PRODUCTS.find((x) => x.id === pid);
     if (!p || !p.variants.length) return;
     document.getElementById("models-title").textContent = p.name;
-    document.getElementById("models-sub").textContent = p.variants.length + (p.variants.length === 1 ? " modelo" : " modelos") + " · " + TIER_LABEL[priceTier].toLowerCase();
+    document.getElementById("models-sub").textContent = p.variants.length + (p.variants.length === 1 ? " modelo" : " modelos") + " · " + TIER_LABEL[priceTier].toLowerCase() + (availableFor(p) != null ? " · Disponibles " + availableFor(p) : "");
     document.getElementById("models-body").innerHTML = p.variants.map((v) => `
       <div class="model-card ${v.soldOut ? "is-soldout" : ""}">
         <div class="model-thumb">${v.img ? `<img src="${esc(v.img)}" alt="${esc(v.name)}" loading="lazy" />` : esc(v.name.slice(0, 1).toUpperCase())}</div>
@@ -2884,6 +2892,7 @@
 
     cart = [];
     saveCart();
+    applyFilters();   // refresca "Disponibles" en la tienda
     renderCart();
     if (!admPanel.hidden) { admRenderOrders(); admRenderFinance(); }
     showToast("Pedido #" + orderNumber + " enviado por WhatsApp");
