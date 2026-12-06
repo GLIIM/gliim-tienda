@@ -1534,6 +1534,7 @@
           <textarea class="adm-textarea" id="adm-order-text" rows="6" placeholder="Pega aquí el mensaje del pedido…"></textarea>
           <div class="adm-order-actions">
             <button class="adm-btn-primary" id="adm-order-build" type="button">Preparar pedido</button>
+            <button class="adm-btn-ghost" id="adm-order-register" type="button">Registrar como pedido</button>
             <button class="adm-btn-ghost" id="adm-order-copy" type="button">Copiar mensaje</button>
           </div>
           <div class="order-built" id="adm-order-result"></div>
@@ -1695,10 +1696,12 @@
       <label class="co-field"><span>Nota para el pedido <em>opcional</em></span>
         <input id="co-note" type="text" placeholder="Ej: entregar el sábado" />
       </label>
+      <p class="co-info">El método de pago te lo enviaremos por WhatsApp al confirmar el pedido.</p>
       <p class="cart-error" id="cart-error" hidden></p>
     </form>
 
     <div class="cart-confirm" id="cart-confirm" hidden></div>
+    <div class="cart-sent" id="cart-sent" hidden></div>
   </div>
 
   <footer class="cart-foot">
@@ -2356,6 +2359,7 @@
   const CHECKOUT_KEY = "gliim_checkout_v1";
   let cart = loadCart();
   let cartStep = "cart";
+  let lastSentOrderId = null;
 
   function loadCart() {
     try {
@@ -2389,6 +2393,14 @@
     return cart
       .map((c) => ({ ...c, line: resolveLine(c.id) }))
       .filter((c) => c.line);
+  }
+
+  // Disponibles de una línea (producto o modelo).
+  function availableForLine(line) {
+    if (!line) return null;
+    const product = PRODUCTS.find((p) => p.id === line.productId);
+    const variant = product && line.variantId ? (product.variants || []).find((v) => v.id === line.variantId) : null;
+    return availableFor(product, variant);
   }
 
   function pruneCart() {
@@ -2442,7 +2454,9 @@
     saveCart();
     syncTierWithCart();
     renderCart();
-    showToast("Agregado al carrito");
+    const modelsModal = document.getElementById("models-modal");
+    if (modelsModal && !modelsModal.hidden && lastModelsPid) openModels(lastModelsPid);
+    showToast("Agregado · " + (avail != null ? "disponibles " + avail + " · " : "") + "quieres " + (inCart + 1));
   }
 
   let undoState = null;
@@ -2547,7 +2561,7 @@
     );
 
     document.getElementById("cart-title").textContent =
-      ({ cart: "Tu carrito", data: "Tus datos", confirm: "Confirmar pedido" })[cartStep] || "Tu carrito";
+      ({ cart: "Tu carrito", data: "Tus datos", confirm: "Confirmar pedido", sent: "Pedido enviado" })[cartStep] || "Tu carrito";
     document.getElementById("cart-sub").textContent = count
       ? count + (count === 1 ? " artículo" : " artículos") + " · " + TIER_LABEL[priceTier].toLowerCase() + (groups.length > 1 ? " · " + groups.length + " categorías" : "")
       : "";
@@ -2571,7 +2585,7 @@
                         ${bcvRate ? `<span class="cart-line-bs">${bsFmt(activeUnit(p) * it.qty * bcvRate)}</span>` : ""}
                       </div>
                     </div>
-                    <p class="cart-item-meta">${p.variantName ? esc(p.variantName) + " · " : ""}${usd(activeUnit(p))} c/u</p>
+                    <p class="cart-item-meta">${p.variantName ? esc(p.variantName) + " · " : ""}${usd(activeUnit(p))} c/u${(() => { const av = availableForLine(p); return av != null ? " · Disponibles " + av : ""; })()} · Quieres ${it.qty}</p>
                     <div class="cart-line-bottom">
                       <div class="cart-qty">
                         <button type="button" data-cart-minus="${esc(it.id)}" aria-label="Quitar una unidad">−</button>
@@ -2611,15 +2625,49 @@
     document.getElementById("cart-empty").hidden = items.length > 0;
     document.getElementById("checkout-form").hidden = cartStep !== "data";
     document.getElementById("cart-confirm").hidden = cartStep !== "confirm";
+    document.getElementById("cart-sent").hidden = cartStep !== "sent";
     document.getElementById("cart-checkout").hidden = cartStep !== "cart";
     document.getElementById("cart-checkout").disabled = items.length === 0;
     document.getElementById("cart-continue").hidden = cartStep !== "data";
     document.getElementById("cart-send").hidden = cartStep !== "confirm";
     document.getElementById("cart-send").disabled =
       cartStep === "confirm" && !document.getElementById("confirm-address-check")?.checked;
-    document.getElementById("cart-back").hidden = cartStep === "cart";
+    document.getElementById("cart-back").hidden = cartStep === "cart" || cartStep === "sent";
     document.getElementById("cart-back").textContent = cartStep === "confirm" ? "← Volver a mis datos" : "← Volver al carrito";
     document.getElementById("cart-clear").hidden = cartStep !== "cart" || items.length === 0;
+
+    if (cartStep === "sent") {
+      const o = ORDERS.find((x) => x.id === lastSentOrderId);
+      const sentEl = document.getElementById("cart-sent");
+      if (o) {
+        const ship = o.shipping === "received" ? "Recibido" : o.shipping === "sent" ? "Enviado" : "En espera";
+        const pay = o.status === "paid" ? "Pagado" : o.status === "returned" ? "Devuelto" : "Pago pendiente";
+        sentEl.innerHTML = `
+          <div class="confirm-block confirm-address">
+            <h3>Pedido #${Number(o.number)}</h3>
+            <p class="confirm-help">Estado: <strong>${ship}</strong> · ${pay}</p>
+            <p class="confirm-help">Total: ${usd(o.total)}${o.bcv ? " · " + bsFmt(o.total * o.bcv) : ""}</p>
+            <p class="confirm-help">Te enviaremos el método de pago por WhatsApp.</p>
+          </div>
+          <div class="confirm-block">
+            <h3>¿Ya lo recibiste?</h3>
+            <p class="confirm-help">Cuando tengas tu pedido, márcalo como recibido.</p>
+            ${o.shipping !== "received" && o.status !== "returned"
+              ? `<button class="cart-btn-primary" id="cart-sent-received" type="button">Pedido recibido</button>`
+              : ""}
+            <button class="cart-btn-ghost" id="cart-sent-close" type="button">Seguir comprando</button>
+          </div>`;
+        // el pie muestra el pedido enviado, no el carrito (ya vacío)
+        document.getElementById("cart-total-label").textContent = "Pedido #" + Number(o.number);
+        document.getElementById("cart-total-usd").textContent = usd(o.total);
+        document.getElementById("cart-total-alt").textContent = "";
+        document.getElementById("cart-total-bs").textContent = o.bcv ? bsFmt(o.total * o.bcv) : "";
+        document.getElementById("cart-rate").textContent = "";
+        document.getElementById("cart-min").textContent = "";
+      } else {
+        sentEl.innerHTML = "";
+      }
+    }
 
     renderUndo();
   }
@@ -2690,7 +2738,7 @@
         ${v.code ? `<p class="model-code">#${esc(v.code)}</p>` : ""}
         <p class="model-price">${usd(activeUnit(v))}</p>
         ${tierChipsHtml(v)}
-        ${avail != null ? `<p class="model-code">${out ? "Agotado" : "Disponibles " + avail}</p>` : ""}
+        ${(() => { const inCart = cart.filter((c) => c.id === p.id + "::" + v.id).reduce((n, c) => n + c.qty, 0); const txt = (avail != null ? (out ? "Agotado" : "Disponibles " + avail) : "") + (inCart ? " · Quieres " + inCart : ""); return txt ? `<p class="model-code">${txt.trim()}</p>` : ""; })()}
         ${out
           ? `<button class="model-add" type="button" disabled>Agotado</button>`
           : `<button class="model-add" type="button" data-add="${esc(p.id)}::${esc(v.id)}">Agregar</button>`}
@@ -2752,6 +2800,20 @@
 
   document.getElementById("cart-clear").addEventListener("click", clearCart);
   document.getElementById("cart-undo-btn").addEventListener("click", undoRemove);
+  document.getElementById("cart-sent").addEventListener("click", (e) => {
+    if (e.target.closest("#cart-sent-close")) { closeCart(); return; }
+    if (!e.target.closest("#cart-sent-received")) return;
+    const o = ORDERS.find((x) => x.id === lastSentOrderId);
+    if (!o || o.shipping === "received") return;
+    o.shipping = "received";
+    o.receivedAt = new Date().toISOString();
+    saveOrders();
+    accRenderOrders();
+    if (!admPanel.hidden) admRenderOrders();
+    showToast("Pedido #" + o.number + " marcado como recibido");
+    renderCart();
+  });
+
   document.getElementById("cart-confirm").addEventListener("change", (e) => {
     if (e.target.id === "confirm-address-check") {
       document.getElementById("cart-send").disabled = !e.target.checked;
@@ -2832,6 +2894,10 @@
           <span>Confirmo que esta es mi dirección correcta</span>
         </label>
         <p class="confirm-help">Si no es correcta, vuelve a tus datos y cámbiala antes de enviar.</p>
+      </div>
+      <div class="confirm-block">
+        <h3>Método de pago</h3>
+        <p class="confirm-help">En el siguiente paso te enviaremos el método de pago por WhatsApp, junto con los datos de tu pedido.</p>
       </div>
       <div class="confirm-block">
         <h3>Cliente</h3>
@@ -2933,6 +2999,8 @@
       accRenderOrders();
     }
 
+    lastSentOrderId = order.id;
+    cartStep = "sent";
     cart = [];
     saveCart();
     applyFilters();   // refresca "Disponibles" en la tienda
@@ -3153,8 +3221,18 @@
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(FIN_KEY) || "{}"); } catch (e) {}
     const keys = [...new Set([...Object.keys(saved), ...Object.keys(months)])].sort().reverse();
+    const paidOrders = ORDERS.filter((o) => o.status === "paid");
+    const revenue = paidOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const units = paidOrders.reduce((s, o) => s + (o.items || []).reduce((x, i) => x + Number(i.qty || 0), 0), 0);
+    const avg = paidOrders.length ? revenue / paidOrders.length : 0;
+    const cards = `<div class="order-stats">
+      <div class="order-stat"><span>Ingresos</span><strong>${admMoney(revenue)}</strong></div>
+      <div class="order-stat"><span>Pedidos pagados</span><strong>${paidOrders.length}</strong></div>
+      <div class="order-stat"><span>Ticket promedio</span><strong>${admMoney(avg)}</strong></div>
+      <div class="order-stat"><span>Unidades vendidas</span><strong>${units}</strong></div>
+    </div>`;
     if (!keys.length) {
-      el.innerHTML = '<p class="adm-hint">Aún no hay datos. Los pedidos pagados aparecerán aquí.</p>';
+      el.innerHTML = cards + '<p class="adm-hint">Aún no hay datos. Los pedidos pagados aparecerán aquí.</p>';
       return;
     }
     const m = (k) => months[k] || saved[k] || {};
@@ -3164,7 +3242,7 @@
       acc.revenue += x.revenue || 0; acc.units += x.units || 0;
       return acc;
     }, { orders: 0, paid: 0, revenue: 0, units: 0 });
-    el.innerHTML = `<div class="fin-table-wrap"><table class="fin-table">
+    el.innerHTML = cards + `<div class="fin-table-wrap"><table class="fin-table">
       <thead><tr><th>Mes</th><th>Pedidos</th><th>Pagados</th><th>Pend.</th><th>Dev.</th><th>Ingresos $</th><th>Ingresos Bs</th><th>Unidades</th></tr></thead>
       <tbody>${keys.map((k) => { const x = m(k); return `<tr><td>${k}</td><td>${x.orders || 0}</td><td>${x.paid || 0}</td><td>${x.pending || 0}</td><td>${x.returned || 0}</td><td>${admMoney(x.revenue || 0)}</td><td>${x.revenueBs ? bsFmt(x.revenueBs) : "-"}</td><td>${x.units || 0}</td></tr>`; }).join("")}</tbody>
       <tfoot><tr><th>Total</th><th>${total.orders}</th><th>${total.paid}</th><th></th><th></th><th>${admMoney(total.revenue)}</th><th></th><th>${total.units}</th></tr></tfoot>
@@ -3196,6 +3274,7 @@
   }
 
   function admOpen() {
+    ORDERS = loadOrders(); // otra pestaña o dispositivo pudo crear pedidos
     admPanel.hidden = false;
     document.body.classList.add("admin-open");
     admPanel.scrollTop = 0;
@@ -3216,6 +3295,11 @@
   document.querySelectorAll(".adm-nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (btn.dataset.view === "form") admResetForm();
+      if (btn.dataset.view === "orders" || btn.dataset.view === "finance") {
+        ORDERS = loadOrders();
+        admRenderOrders();
+        admRenderFinance();
+      }
       admShowView(btn.dataset.view);
     });
   });
@@ -3903,7 +3987,7 @@
 
   function admParseOrder(text) {
     const items = [];
-    const re = /(\d+)\.\s+(.+?)\s*×\s*(\d+)/g;
+    const re = /(\d+)\.\s+(.+?)(?:\s+[\u00b7\u00d7]\s+|\s+x\s+|\s+)(\d+)(?=\s|$)/g;
     let m;
     while ((m = re.exec(String(text || "")))) {
       const label = m[2].trim();
@@ -3979,6 +4063,52 @@
   }
 
   adm("adm-order-build").addEventListener("click", admBuildOrder);
+  adm("adm-order-register").addEventListener("click", () => {
+    const items = admParseOrder(adm("adm-order-text").value);
+    const lines = items.map((it) => {
+      const match = admMatchOrderItem(it);
+      if (!match) return null;
+      const src = match.variant || match.product;
+      const product = match.product;
+      const price = src.price != null ? src.price : product.price;
+      const mayor = src.mayor != null ? src.mayor : product.mayor;
+      const granMayor = src.granMayor != null ? src.granMayor : product.granMayor;
+      return {
+        productId: product.id,
+        variantId: match.variant ? match.variant.id : "",
+        code: (match.variant && match.variant.code) || product.code || "",
+        name: product.name,
+        variantName: match.variant ? match.variant.name : "",
+        qty: it.qty,
+        unit: activeUnit({
+          price: Number(price) || 0,
+          mayor: Number(mayor) || 0,
+          granMayor: granMayor != null ? Number(granMayor) : (Number(mayor) || 0)
+        })
+      };
+    }).filter(Boolean);
+    if (!lines.length) { showToast("No encontramos productos en el mensaje"); return; }
+    const total = lines.reduce((s, l) => s + l.unit * l.qty, 0);
+    const order = {
+      id: "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      number: nextOrderNumber(),
+      createdAt: new Date().toISOString(),
+      status: "pending",
+      shipping: "pending",
+      tier: priceTier,
+      total,
+      bcv: bcvRate,
+      customerId: null,
+      items: lines,
+      client: { name: "Pedido por WhatsApp" },
+      paidAt: null, returnedAt: null, sentAt: null, receivedAt: null
+    };
+    ORDERS.push(order);
+    saveOrders();
+    admRenderOrders();
+    admRenderFinance();
+    showToast("Pedido #" + order.number + " registrado");
+  });
   adm("adm-order-copy").addEventListener("click", () => {
     const text = adm("adm-order-text").value.trim();
     if (!text) { showToast("Pega primero el mensaje del cliente"); return; }
