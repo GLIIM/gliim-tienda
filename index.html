@@ -3101,6 +3101,15 @@
     renderCart();
   }
 
+  function dataUrlToBlob(dataUrl) {
+    const parts = String(dataUrl).split(",");
+    const mime = (parts[0].match(/data:([^;]+)/) || [])[1] || "image/jpeg";
+    const bin = atob(parts[1] || "");
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+
   // Claves de hospedaje de fotos: solo viven en este dispositivo (nunca en el código público).
   const IMGBB_KEY_STORE = "gliim_imgbb_key_v1";
   const CPANEL_UPLOAD_STORE = "gliim_cpanel_upload_v1";
@@ -3118,7 +3127,7 @@
     if (cpUrl && cpKey) {
       try {
         // Se envía como archivo de imagen (el WAF del hosting bloquea el texto base64).
-        const blob = await (await fetch(dataUrl)).blob();
+        const blob = dataUrlToBlob(dataUrl);
         const fd = new FormData();
         fd.append("key", cpKey);
         fd.append("image", blob, "foto.jpg");
