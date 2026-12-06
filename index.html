@@ -7,6 +7,17 @@
 <meta name="referrer" content="no-referrer" />
 <title>GLIIM · Bisutería en acero inoxidable y laminado de oro 18k</title>
 <meta name="description" content="GLIIM · Bisutería en acero inoxidable y laminado de oro 18k en Caracas. Envíos nacionales por MRW, ZOOM y LAE. Entregas personales en el Centro de Caracas." />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="GLIIM" />
+<meta property="og:title" content="Tienda en línea GLIIM" />
+<meta property="og:description" content="Bisutería en acero inoxidable y laminado de oro 18k · Caracas." />
+<meta property="og:image" content="https://gliim.github.io/gliim-tienda/og-image.png" />
+<meta property="og:url" content="https://gliim.github.io/gliim-tienda/" />
+<meta property="og:locale" content="es_VE" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Tienda en línea GLIIM" />
+<meta name="twitter:description" content="Bisutería en acero inoxidable y laminado de oro 18k · Caracas." />
+<meta name="twitter:image" content="https://gliim.github.io/gliim-tienda/og-image.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -241,17 +252,8 @@
   /* ================= CATEGORÍAS ================= */
   .categories-wrap { padding-top: 30px; }
   .categories { display: flex; align-items: center; gap: 10px; }
-  .cat-arrow {
-    width: 32px; height: 32px; flex-shrink: 0;
-    border-radius: 50%; border: 1px solid var(--border);
-    background: transparent; color: var(--fg-muted);
-    display: flex; align-items: center; justify-content: center; cursor: pointer;
-    transition: border-color .2s ease, color .2s ease;
-  }
-  .cat-arrow:hover { border-color: var(--brand); color: var(--brand-ink); }
   .chips {
-    flex: 1; display: flex; gap: 8px;
-    overflow-x: auto; scroll-behavior: smooth;
+    flex: 1; display: flex; flex-wrap: wrap; gap: 8px;
     padding: 2px 0 6px;
   }
   .chip {
@@ -313,8 +315,15 @@
     color: #9c4a5c;
   }
   .product-media svg { width: 46%; height: auto; opacity: .55; }
-  .product-media--photo { background: var(--surface-2); }
+  .product-media--photo { background: var(--surface-2); cursor: zoom-in; }
   .product-media--photo img { width: 100%; height: 100%; object-fit: cover; }
+  .media-zoom {
+    position: absolute; right: 8px; bottom: 8px; z-index: 2;
+    width: 24px; height: 24px; border-radius: 50%;
+    background: rgba(255, 255, 255, .92); color: var(--fg);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 8px rgba(23, 20, 26, .15);
+  }
   .product-media.img-error {
     background: linear-gradient(135deg, #ffe9ee, #ffd4de);
   }
@@ -614,6 +623,13 @@
     user-select: none;
   }
   .co-check input { width: 16px; height: 16px; accent-color: var(--brand); cursor: pointer; }
+  .acc-forgot {
+    display: block; margin: 4px auto 0;
+    border: 0; background: none; padding: 4px;
+    font: inherit; font-size: 10.5px; font-weight: 700;
+    color: var(--brand-ink); text-decoration: underline; text-underline-offset: 3px;
+    cursor: pointer;
+  }
   .co-field input, .co-field select {
     width: 100%; font: inherit; font-size: 16px; color: var(--fg);
     background: var(--bg); border: 1px solid var(--border);
@@ -1097,9 +1113,20 @@
     .header-account { padding: 9px 11px; }
     .cart-label { display: none; }
     .categories-wrap { padding-top: 22px; }
-    .cat-arrow { display: none; }
     .collection-title h2 { font-size: 24px; }
     .collection-head { flex-wrap: wrap; row-gap: 6px; }
+    .product-grid { grid-template-columns: 1fr 1fr; gap: 10px; padding: 2px 0 12px; }
+    .product-card { padding: 6px; border-radius: 8px; }
+    .product-media { border-radius: 5px; }
+    .product-body { padding: 8px 6px 6px; gap: 3px; }
+    .product-name { font-size: 15px; }
+    .product-desc { font-size: 9.5px; min-height: 28px; line-height: 1.45; }
+    .product-price { font-size: 14px; }
+    .product-bs { font-size: 9px; }
+    .product-material, .product-code { font-size: 8px; padding: 2px 7px; }
+    .product-mayor { font-size: 8px; padding: 2px 7px; }
+    .product-add { padding: 7px 8px; font-size: 8.5px; gap: 4px; }
+    .add-long { display: none; }
     .footer-grid { grid-template-columns: 1fr; gap: 30px; padding-top: 40px; padding-bottom: 30px; }
     .footer-bottom { padding-bottom: 22px; }
   }
@@ -1196,13 +1223,7 @@
     <!-- Categorías -->
     <div class="container categories-wrap">
       <div class="categories">
-        <button class="cat-arrow" aria-label="Categoría anterior" data-dir="-1">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-        </button>
-        <div class="chips no-scrollbar" id="chips"></div>
-        <button class="cat-arrow" aria-label="Siguiente categoría" data-dir="1">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-        </button>
+        <div class="chips" id="chips"></div>
       </div>
     </div>
   </section>
@@ -1644,6 +1665,17 @@
         </label>
         <p class="cart-error" id="acc-login-error" hidden></p>
         <button class="cart-btn-primary" type="submit">Entrar</button>
+        <button type="button" class="acc-forgot" id="acc-forgot">¿Olvidaste tu contraseña?</button>
+      </form>
+
+      <form class="co-form" id="account-recover-form" hidden novalidate>
+        <p class="co-info">Escribe el WhatsApp y el correo con los que te registraste en este teléfono.</p>
+        <label class="co-field"><span>Número de WhatsApp</span><input id="rec-phone" type="tel" inputmode="tel" /></label>
+        <label class="co-field"><span>Correo electrónico</span><input id="rec-email" type="email" /></label>
+        <label class="co-field"><span>Nueva contraseña</span><input id="rec-pass" type="password" autocomplete="new-password" /></label>
+        <p class="cart-error" id="rec-error" hidden></p>
+        <button class="cart-btn-primary" type="submit">Cambiar contraseña</button>
+        <button type="button" class="cart-btn-ghost" id="rec-back">Volver</button>
       </form>
 
       <form class="co-form" id="account-register-form" hidden novalidate>
@@ -1657,6 +1689,7 @@
           <label class="co-field"><span>Municipio</span><input id="acc-municipality" type="text" /></label>
         </div>
         <label class="co-field"><span>Número de WhatsApp</span><input id="acc-phone" type="tel" inputmode="tel" placeholder="0414-0000000" /></label>
+        <label class="co-field"><span>Correo electrónico</span><input id="acc-email" type="email" autocomplete="email" placeholder="tucorreo@ejemplo.com" /></label>
         <label class="co-field"><span>Contraseña</span><input id="acc-pass" type="password" autocomplete="new-password" /></label>
         <p class="cart-error" id="acc-register-error" hidden></p>
         <button class="cart-btn-primary" type="submit">Crear cuenta</button>
@@ -1877,7 +1910,7 @@
         ? `<span class="soldout-badge models-badge">${product.variants.length} modelos</span>`
         : "";
     if (product && product.img) {
-      return `<div class="product-media product-media--photo"><img loading="lazy" src="${esc(product.img)}" alt="${esc(product.name)}" />${badge}</div>`;
+      return `<div class="product-media product-media--photo"><img loading="lazy" src="${esc(product.img)}" alt="${esc(product.name)}" />${badge}<span class="media-zoom" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span></div>`;
     }
     const [a, b] = GRADIENTS[i % GRADIENTS.length];
     const icon = ICONS[i % ICONS.length];
@@ -1939,12 +1972,6 @@
 
   renderAllCategories();
 
-  document.querySelectorAll(".cat-arrow").forEach(btn => {
-    btn.addEventListener("click", () => {
-      chipsEl.scrollBy({ left: Number(btn.dataset.dir) * 300, behavior: "smooth" });
-    });
-  });
-
   /* ====================== LISTA DE PRECIOS ====================== */
   const minNote = document.getElementById("min-note");
   document.querySelectorAll(".price-toggle button").forEach(btn => {
@@ -2000,7 +2027,7 @@
               ? `<button class="product-add" type="button" disabled>Agotado</button>`
               : `<button class="product-add" type="button" data-add="${esc(p.id)}">
                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                   Agregar al carrito
+                   Agregar<span class="add-long"> al carrito</span>
                  </button>`}
         </div>`;
       productGrid.appendChild(card);
@@ -2307,7 +2334,13 @@
     const btn = e.target.closest("[data-add]");
     if (btn) return addToCart(btn.dataset.add);
     const models = e.target.closest("[data-models]");
-    if (models) openModels(models.dataset.models);
+    if (models) return openModels(models.dataset.models);
+    const media = e.target.closest(".product-media");
+    const img = media && media.querySelector("img");
+    if (img) {
+      const card = media.closest(".product-card");
+      zoomOpen(img.src, card?.querySelector(".product-name")?.textContent || "", card?.querySelector(".product-price")?.textContent || "");
+    }
   });
 
   /* Si una foto no carga (por ejemplo, falta la carpeta assets), se muestra un respaldo */
@@ -3483,6 +3516,7 @@
         b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
       document.getElementById("account-login-form").hidden = tab !== "login";
       document.getElementById("account-register-form").hidden = tab !== "register";
+      document.getElementById("account-recover-form").hidden = true;
     });
   });
 
@@ -3580,6 +3614,7 @@
     const state = document.getElementById("acc-state").value;
     const municipality = document.getElementById("acc-municipality").value.trim();
     const whatsapp = document.getElementById("acc-phone").value.trim();
+    const email = document.getElementById("acc-email").value.trim();
     const pass = document.getElementById("acc-pass").value;
     document.getElementById("acc-register-error").hidden = true;
 
@@ -3589,16 +3624,20 @@
     if (!state) return accErr("acc-register-error", "Selecciona tu estado.");
     if (!municipality) return accErr("acc-register-error", "Escribe tu municipio.");
     if (normPhone(whatsapp).length < 7) return accErr("acc-register-error", "Escribe un número de WhatsApp válido.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return accErr("acc-register-error", "Escribe un correo electrónico válido.");
     if (pass.length < 4) return accErr("acc-register-error", "La contraseña debe tener al menos 4 caracteres.");
     if (accCustomers().some((c) => normPhone(c.whatsapp) === normPhone(whatsapp))) {
       return accErr("acc-register-error", "Ya existe una cuenta con ese WhatsApp.");
+    }
+    if (accCustomers().some((c) => String(c.email || "").toLowerCase() === email.toLowerCase())) {
+      return accErr("acc-register-error", "Ya existe una cuenta con ese correo.");
     }
 
     const hash = await accMakeHash(pass);
     const customer = {
       id: "c" + Date.now().toString(36),
       name, last, location, state, municipality,
-      whatsapp, ...hash, carts: []
+      whatsapp, email, ...hash, carts: []
     };
     accSaveCustomers([...accCustomers(), customer]);
     localStorage.setItem(CUSTOMER_SESSION, customer.id);
@@ -3671,6 +3710,36 @@
     showToast("Contraseña actualizada");
   });
 
+  /* Recuperación de contraseña (solo en este teléfono) */
+  document.getElementById("acc-forgot").addEventListener("click", () => {
+    document.getElementById("account-login-form").hidden = true;
+    document.getElementById("account-register-form").hidden = true;
+    document.getElementById("account-recover-form").hidden = false;
+  });
+
+  document.getElementById("rec-back").addEventListener("click", () => {
+    document.getElementById("account-recover-form").hidden = true;
+    document.getElementById("account-login-form").hidden = false;
+  });
+
+  document.getElementById("account-recover-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const phone = document.getElementById("rec-phone").value;
+    const email = document.getElementById("rec-email").value.trim().toLowerCase();
+    const pass = document.getElementById("rec-pass").value;
+    document.getElementById("rec-error").hidden = true;
+    if (pass.length < 4) return accErr("rec-error", "La contraseña debe tener al menos 4 caracteres.");
+    const customer = accCustomers().find((c) =>
+      normPhone(c.whatsapp) === normPhone(phone) && String(c.email || "").toLowerCase() === email);
+    if (!customer) return accErr("rec-error", "No encontramos una cuenta con ese WhatsApp y correo en este teléfono.");
+    Object.assign(customer, await accMakeHash(pass));
+    accUpdate(customer);
+    document.getElementById("account-recover-form").reset();
+    document.getElementById("account-recover-form").hidden = true;
+    document.getElementById("account-login-form").hidden = false;
+    showToast("Contraseña actualizada, ya puedes entrar");
+  });
+
   document.getElementById("acc-save-cart").addEventListener("click", () => {
     const customer = accCurrent();
     if (!customer) return;
@@ -3726,7 +3795,8 @@
   /* Límites de entrada (higiene de datos) */
   Object.entries({
     "co-name": 80, "co-last": 80, "co-cedula": 15, "co-phone": 20, "co-location": 160, "co-note": 200,
-    "acc-name": 60, "acc-last": 60, "acc-location": 160, "acc-municipality": 80, "acc-phone": 20, "acc-pass": 80,
+    "acc-name": 60, "acc-last": 60, "acc-location": 160, "acc-municipality": 80, "acc-phone": 20, "acc-pass": 80, "acc-email": 120,
+    "rec-phone": 20, "rec-email": 120, "rec-pass": 80,
     "acc-login-phone": 60, "acc-login-pass": 100, "acc-new-pass": 80, "acc-new-pass2": 80,
     "adm-name": 120, "adm-code": 20, "adm-new-cat": 40, "adm-bcv": 15,
     "adm-login-user": 60, "adm-login-pass": 100, "adm-new-pass": 80, "adm-new-pass2": 80,
