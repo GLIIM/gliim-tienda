@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'nonce-gliim2026'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: file:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; worker-src 'none'; manifest-src 'none'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'nonce-gliim2026'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: file:; connect-src 'self' https://api.emailjs.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; worker-src 'none'; manifest-src 'none'" />
 <meta name="referrer" content="no-referrer" />
 <title>GLIIM · Bisutería en acero inoxidable y laminado de oro 18k</title>
 <meta name="description" content="GLIIM · Bisutería en acero inoxidable y laminado de oro 18k en Caracas. Envíos nacionales por MRW, ZOOM y LAE. Entregas personales en el Centro de Caracas." />
@@ -717,6 +717,7 @@
   }
   .account-tabs button[aria-pressed="true"] { background: var(--brand); color: var(--fg); }
   .account-hello { margin: 0 0 14px; font-size: 13px; }
+  .account-block-title { margin: 0 0 10px; font-family: var(--font-display); font-size: 22px; font-weight: 600; letter-spacing: .04em; }
   .account-block { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
   .account-block h3 { margin: 0 0 8px; font-size: 9px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--brand-ink); }
   .account-line { margin: 0 0 10px; font-size: 12px; color: var(--fg-muted); }
@@ -1672,9 +1673,12 @@
         <p class="co-info">Escribe el WhatsApp y el correo con los que te registraste en este teléfono.</p>
         <label class="co-field"><span>Número de WhatsApp</span><input id="rec-phone" type="tel" inputmode="tel" /></label>
         <label class="co-field"><span>Correo electrónico</span><input id="rec-email" type="email" /></label>
+        <label class="co-field" id="rec-code-wrap" hidden><span>Código recibido por correo</span><input id="rec-code" type="text" inputmode="numeric" maxlength="6" /></label>
         <label class="co-field"><span>Nueva contraseña</span><input id="rec-pass" type="password" autocomplete="new-password" /></label>
+        <p class="co-info" id="rec-sent" hidden></p>
         <p class="cart-error" id="rec-error" hidden></p>
         <button class="cart-btn-primary" type="submit">Cambiar contraseña</button>
+        <button type="button" class="cart-btn-ghost" id="rec-send-code" hidden>Enviar código a mi correo</button>
         <button type="button" class="cart-btn-ghost" id="rec-back">Volver</button>
       </form>
 
@@ -1693,6 +1697,17 @@
         <label class="co-field"><span>Contraseña</span><input id="acc-pass" type="password" autocomplete="new-password" /></label>
         <p class="cart-error" id="acc-register-error" hidden></p>
         <button class="cart-btn-primary" type="submit">Crear cuenta</button>
+      </form>
+    </div>
+
+    <div id="account-activate" hidden>
+      <h3 class="account-block-title">Activa tu cuenta</h3>
+      <p class="co-info" id="activate-info"></p>
+      <form class="co-form" id="account-activate-form" novalidate>
+        <label class="co-field"><span>Código de 6 dígitos</span><input id="activate-code" type="text" inputmode="numeric" maxlength="6" /></label>
+        <p class="cart-error" id="activate-error" hidden></p>
+        <button class="cart-btn-primary" type="submit">Activar cuenta</button>
+        <button class="cart-btn-ghost" type="button" id="activate-resend">Reenviar código</button>
       </form>
     </div>
 
@@ -3456,6 +3471,33 @@
   /* ====================== CUENTA DEL CLIENTE ====================== */
   const CUSTOMERS_KEY = "gliim_customers_v1";
   const CUSTOMER_SESSION = "gliim_customer_session_v1";
+
+  /* Envío de códigos por correo con EmailJS (gratis, 200 correos al mes).
+     Pega aquí tus claves cuando crees la cuenta en emailjs.com (ver README-GLIIM.md). */
+  const EMAIL_CONFIG = { serviceId: "", templateId: "", publicKey: "" };
+  const emailEnabled = () => !!(EMAIL_CONFIG.serviceId && EMAIL_CONFIG.templateId && EMAIL_CONFIG.publicKey);
+  const makeCode = () => String(Math.floor(100000 + Math.random() * 900000));
+  const codeHash = (id, code, kind) => admFallbackHash(id + ":" + kind + ":" + code);
+  let pendingActivation = null;
+
+  async function sendCodeEmail(to, code, kind) {
+    const res = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        service_id: EMAIL_CONFIG.serviceId,
+        template_id: EMAIL_CONFIG.templateId,
+        user_id: EMAIL_CONFIG.publicKey,
+        template_params: {
+          to_email: to,
+          code,
+          kind: kind === "reset" ? "recuperar tu contraseña" : "activar tu cuenta",
+          shop: "GLIIM"
+        }
+      })
+    });
+    if (!res.ok) throw new Error("No se pudo enviar el correo (" + res.status + ")");
+  }
   const VE_STATES = [
     "Amazonas", "Anzoátegui", "Apure", "Aragua", "Barinas", "Bolívar", "Carabobo",
     "Cojedes", "Delta Amacuro", "Distrito Capital", "Falcón", "Guárico", "La Guaira",
@@ -3571,7 +3613,8 @@
 
   function accRender() {
     const customer = accCurrent();
-    document.getElementById("account-auth").hidden = !!customer;
+    document.getElementById("account-activate").hidden = !pendingActivation;
+    document.getElementById("account-auth").hidden = !!customer || !!pendingActivation;
     document.getElementById("account-panel").hidden = !customer;
     document.querySelectorAll("[data-account-label]").forEach((el) =>
       (el.textContent = customer ? customer.name : "Iniciar sesión"));
@@ -3586,6 +3629,14 @@
       ? count + (count === 1 ? " artículo" : " artículos") + " · " + usd(total) + (bcvRate ? " · " + bsFmt(total * bcvRate) : "")
       : "Tu carrito está vacío.";
     accRenderCarts();
+  }
+
+  function accShowActivation(customer, info) {
+    pendingActivation = { id: customer.id, email: customer.email };
+    document.getElementById("activate-info").textContent = info || ("Te enviamos un código a " + customer.email + ".");
+    document.getElementById("activate-error").hidden = true;
+    document.getElementById("account-activate-form").reset();
+    accRender();
   }
 
   function accOpen() {
@@ -3639,6 +3690,24 @@
       name, last, location, state, municipality,
       whatsapp, email, ...hash, carts: []
     };
+
+    if (emailEnabled()) {
+      const code = makeCode();
+      customer.activated = false;
+      customer.activationHash = codeHash(customer.id, code, "activate");
+      customer.activationExpires = Date.now() + 15 * 60 * 1000;
+      accSaveCustomers([...accCustomers(), customer]);
+      document.getElementById("account-register-form").reset();
+      try {
+        await sendCodeEmail(email, code, "activate");
+        accShowActivation(customer, "Te enviamos un código de 6 dígitos a " + email + ".");
+      } catch (err) {
+        accShowActivation(customer, "No pudimos enviar el correo (" + err.message + "). Puedes reenviarlo.");
+      }
+      return;
+    }
+
+    customer.activated = true;
     accSaveCustomers([...accCustomers(), customer]);
     localStorage.setItem(CUSTOMER_SESSION, customer.id);
     document.getElementById("account-register-form").reset();
@@ -3683,6 +3752,11 @@
       return accErr("acc-login-error", "WhatsApp o contraseña incorrectos.");
     }
     clearAttempts("customer");
+    if (emailEnabled() && customer.activated === false) {
+      document.getElementById("account-login-form").reset();
+      accShowActivation(customer, "Revisa el código que enviamos a " + customer.email + " (puedes reenviarlo).");
+      return;
+    }
     if (remember) {
       localStorage.setItem(CUSTOMER_SESSION, customer.id);
       sessionStorage.removeItem(CUSTOMER_SESSION);
@@ -3732,12 +3806,93 @@
     const customer = accCustomers().find((c) =>
       normPhone(c.whatsapp) === normPhone(phone) && String(c.email || "").toLowerCase() === email);
     if (!customer) return accErr("rec-error", "No encontramos una cuenta con ese WhatsApp y correo en este teléfono.");
+    if (emailEnabled()) {
+      const code = document.getElementById("rec-code").value.trim();
+      if (!customer.resetHash || Date.now() > (customer.resetExpires || 0)) {
+        return accErr("rec-error", "El código expiró. Envía uno nuevo.");
+      }
+      if (codeHash(customer.id, code, "reset") !== customer.resetHash) {
+        return accErr("rec-error", "Código incorrecto.");
+      }
+      delete customer.resetHash;
+      delete customer.resetExpires;
+    }
     Object.assign(customer, await accMakeHash(pass));
     accUpdate(customer);
     document.getElementById("account-recover-form").reset();
     document.getElementById("account-recover-form").hidden = true;
     document.getElementById("account-login-form").hidden = false;
     showToast("Contraseña actualizada, ya puedes entrar");
+  });
+
+  /* Códigos por correo (solo si EmailJS está configurado) */
+  if (emailEnabled()) {
+    document.getElementById("rec-code-wrap").hidden = false;
+    document.getElementById("rec-send-code").hidden = false;
+  }
+
+  document.getElementById("rec-send-code").addEventListener("click", async () => {
+    const phone = document.getElementById("rec-phone").value;
+    const email = document.getElementById("rec-email").value.trim().toLowerCase();
+    document.getElementById("rec-error").hidden = true;
+    document.getElementById("rec-sent").hidden = true;
+    const customer = accCustomers().find((c) =>
+      normPhone(c.whatsapp) === normPhone(phone) && String(c.email || "").toLowerCase() === email);
+    if (!customer) return accErr("rec-error", "No encontramos una cuenta con ese WhatsApp y correo en este teléfono.");
+    const code = makeCode();
+    customer.resetHash = codeHash(customer.id, code, "reset");
+    customer.resetExpires = Date.now() + 15 * 60 * 1000;
+    accUpdate(customer);
+    try {
+      await sendCodeEmail(customer.email, code, "reset");
+      const sent = document.getElementById("rec-sent");
+      sent.textContent = "Código enviado a " + customer.email + ". Escríbelo abajo.";
+      sent.hidden = false;
+    } catch (err) {
+      accErr("rec-error", "No se pudo enviar el código: " + err.message);
+    }
+  });
+
+  document.getElementById("account-activate-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!pendingActivation) return;
+    const code = document.getElementById("activate-code").value.trim();
+    const customer = accCustomers().find((c) => c.id === pendingActivation.id);
+    if (!customer) return accErr("activate-error", "No encontramos la cuenta.");
+    if (!customer.activationHash || Date.now() > (customer.activationExpires || 0)) {
+      return accErr("activate-error", "El código expiró. Pide uno nuevo.");
+    }
+    if (codeHash(customer.id, code, "activate") !== customer.activationHash) {
+      return accErr("activate-error", "Código incorrecto.");
+    }
+    customer.activated = true;
+    delete customer.activationHash;
+    delete customer.activationExpires;
+    accUpdate(customer);
+    pendingActivation = null;
+    localStorage.setItem(CUSTOMER_SESSION, customer.id);
+    document.getElementById("account-activate-form").reset();
+    accFillCheckout(customer);
+    accRender();
+    showToast("¡Cuenta activada!");
+  });
+
+  document.getElementById("activate-resend").addEventListener("click", async () => {
+    if (!pendingActivation) return;
+    const customer = accCustomers().find((c) => c.id === pendingActivation.id);
+    if (!customer) return;
+    const code = makeCode();
+    customer.activationHash = codeHash(customer.id, code, "activate");
+    customer.activationExpires = Date.now() + 15 * 60 * 1000;
+    accUpdate(customer);
+    try {
+      await sendCodeEmail(customer.email, code, "activate");
+      document.getElementById("activate-info").textContent = "Código reenviado a " + customer.email + ".";
+      document.getElementById("activate-error").hidden = true;
+      showToast("Código reenviado");
+    } catch (err) {
+      accErr("activate-error", "No se pudo enviar: " + err.message);
+    }
   });
 
   document.getElementById("acc-save-cart").addEventListener("click", () => {
