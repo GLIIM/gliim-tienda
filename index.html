@@ -2027,6 +2027,8 @@
     syncTierUI();
     applyFilters();
     renderCart();
+    const modelsModal = document.getElementById("models-modal");
+    if (modelsModal && !modelsModal.hidden && lastModelsPid) openModels(lastModelsPid);
     if (announce) showToast("Precio " + TIER_LABEL[tier].toLowerCase() + " aplicado");
   }
 
@@ -2434,7 +2436,9 @@
   }, true);
 
   /* ====================== MODELOS DEL PRODUCTO ====================== */
+  let lastModelsPid = null;
   function openModels(pid) {
+    lastModelsPid = pid;
     const p = PRODUCTS.find((x) => x.id === pid);
     if (!p || !p.variants.length) return;
     document.getElementById("models-title").textContent = p.name;
@@ -2445,6 +2449,7 @@
         <p class="model-name">${esc(v.name)}</p>
         ${v.code ? `<p class="model-code">#${esc(v.code)}</p>` : ""}
         <p class="model-price">${usd(activeUnit(v))}</p>
+        ${tierChipsHtml(v)}
         ${v.soldOut
           ? `<button class="model-add" type="button" disabled>Agotado</button>`
           : `<button class="model-add" type="button" data-add="${esc(p.id)}::${esc(v.id)}">Agregar</button>`}
@@ -2664,7 +2669,7 @@
   let admPhotoData = "";
 
   const admMoney = (n) => "$" + Number(n).toFixed(2).replace(".", ",");
-  const admEscape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const admEscape = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   function admParsePrice(v) {
     const n = parseFloat(String(v).replace(/[^0-9.,]/g, "").replace(",", "."));
@@ -2917,7 +2922,7 @@
   }
 
   adm("adm-add-variant").addEventListener("click", () => {
-    admVariants.push({ id: admUid(), name: "", img: "", price: "", mayor: "", soldOut: false });
+    admVariants.push({ id: admUid(), name: "", img: "", price: "", mayor: "", granMayor: "", soldOut: false });
     admRenderVariants();
   });
 
@@ -2994,17 +2999,23 @@
     };
 
     const variants = admVariants
-      .filter((v) => v.name.trim() || v.img || String(v.price).trim() || String(v.mayor).trim())
+      .filter((v) => (v.name || "").trim() || v.img || String(v.price || "").trim() || String(v.mayor || "").trim() || String(v.granMayor || "").trim())
       .map((v, i) => ({
         id: v.id,
         code: v.code || nextVariantCode(),
-        name: v.name.trim() || "Modelo " + (i + 1),
+        name: (v.name || "").trim() || "Modelo " + (i + 1),
         img: v.img || "",
-        price: String(v.price).trim() ? admParsePrice(v.price) : null,
-        mayor: String(v.mayor).trim() ? admParsePrice(v.mayor) : null,
-        granMayor: String(v.granMayor).trim() ? admParsePrice(v.granMayor) : null,
+        price: String(v.price || "").trim() ? admParsePrice(v.price) : null,
+        mayor: String(v.mayor || "").trim() ? admParsePrice(v.mayor) : null,
+        granMayor: String(v.granMayor || "").trim() ? admParsePrice(v.granMayor) : null,
         soldOut: !!v.soldOut
       }));
+
+    const badVariant = variants.find((v) => {
+      const effMayor = v.mayor != null ? v.mayor : mayor;
+      return v.granMayor != null && v.granMayor > effMayor;
+    });
+    if (badVariant) return admShowError("En el modelo \"" + badVariant.name + "\", el precio al gran mayor no puede ser mayor que el de al mayor.");
 
     const product = {
       id: admEditingId || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7)),
@@ -3218,6 +3229,7 @@
           name: text(p.name, 120),
           price: num(p.price),
           mayor: num(p.mayor),
+          granMayor: (() => { const g = p.granMayor != null && p.granMayor !== "" ? num(p.granMayor) : null; if (g == null) return null; const m = num(p.mayor); return m > 0 ? Math.min(g, m) : null; })(),
           material: p.material === "oro" ? "oro" : "acero",
           category: text(p.category, 60),
           soldOut: !!p.soldOut,
@@ -3231,6 +3243,7 @@
               name: text(v.name, 80),
               price: v.price != null && v.price !== "" ? num(v.price) : null,
               mayor: v.mayor != null && v.mayor !== "" ? num(v.mayor) : null,
+              granMayor: (() => { const g = v.granMayor != null && v.granMayor !== "" ? num(v.granMayor) : null; if (g == null) return null; const m = v.mayor != null && v.mayor !== "" ? num(v.mayor) : num(p.mayor); return m > 0 ? Math.min(g, m) : null; })(),
               soldOut: !!v.soldOut,
               img: /^(data:image\/(png|jpe?g|webp|gif);base64,|assets\/|https?:\/\/)/i.test(vImg) ? vImg : ""
             };
