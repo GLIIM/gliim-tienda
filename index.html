@@ -3568,6 +3568,7 @@
   let pendingActivation = null;
 
   async function sendCodeEmail(to, code, kind) {
+    if (!emailEnabled()) throw new Error("EmailJS no configurado (EMAIL_CONFIG vacío).");
     const res = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3778,6 +3779,7 @@
       whatsapp, email, ...hash, carts: []
     };
 
+    // Verificación por correo con código de 4 dígitos.
     if (emailEnabled()) {
       const code = makeCode();
       customer.activated = false;
