@@ -2276,6 +2276,7 @@
     try { localStorage.setItem(ORDERS_KEY, JSON.stringify(ORDERS)); }
     catch (e) { showToast("No hay espacio para guardar el pedido"); return; }
     saveFinanceSnapshot();
+    if (typeof scheduleOrdersPush === "function") scheduleOrdersPush();
   }
 
   function nextOrderNumber() {
@@ -4904,7 +4905,8 @@
     appId: "1:482024529164:web:12653f15791aa76b38bd29"
   };
   // Las cuentas de clientes NO se sincronizan (privacidad: contienen datos personales y hashes).
-  const SYNC_KEYS = ["gliim_products_v1", "gliim_orders_v1", "gliim_categories_v1", "gliim_bcv_v1"];
+  // Los pedidos van por documentos separados (colección "pedidos") con reglas por dueño.
+  const SYNC_KEYS = ["gliim_products_v1", "gliim_categories_v1", "gliim_bcv_v1"];
   const SYNC_COL = "gliim";
   const lastLocalWrite = {};
   const syncTimers = {};
@@ -4920,6 +4922,7 @@
       firebase.auth().onAuthStateChanged((user) => {
         syncUnsubs.forEach((u) => { try { u(); } catch (e) {} });
         syncUnsubs = [];
+        startOrdersSync(); // suscribe/desuscribe los pedidos según la cuenta
         if (!user) return;
         SYNC_KEYS.forEach((key) => {
           syncUnsubs.push(FB_DB.collection(SYNC_COL).doc(key).onSnapshot(async (snap) => {
@@ -4975,6 +4978,13 @@
 
   async function syncUpload(key, value) {
     if (!FB_DB) return;
+    // Nunca subir un catálogo formado solo por productos de demostración.
+    if (key === "gliim_products_v1") {
+      try {
+        const list = JSON.parse(value);
+        if (Array.isArray(list) && list.length && list.every((p) => p && p.demo)) return;
+      } catch (e) {}
+    }
     const updatedAt = Date.now();
     lastLocalWrite[key] = updatedAt;
     const str = String(value);
@@ -5020,17 +5030,15 @@
         return JSON.stringify([...map.values()].sort((a, b) => (a.number || 0) - (b.number || 0)));
       }
       if (key === "gliim_products_v1") {
-        const local = JSON.parse(localStorage.getItem(key) || "[]");
+        // El catálogo remoto manda (el admin es la única fuente de edición).
+        // Si aún no hay catálogo remoto, se conserva el local para subirlo.
         const remote = JSON.parse(incoming);
-        if (!Array.isArray(remote)) return incoming;
-        const realRemote = key === "gliim_products_v1" && remote.some((p) => p && p.id && !p.demo);
+        if (!Array.isArray(remote) || !remote.length) return incoming;
+        const local = JSON.parse(localStorage.getItem(key) || "[]");
         const map = new Map();
-        [...remote, ...local].forEach((p) => {
-          if (!p || !p.id) return;
-          if (p.demo && realRemote) return; // no mezclar catálogo demo con el real
-          const prev = map.get(p.id);
-          if (!prev || (Number(p.updatedAt) || 0) >= (Number(prev.updatedAt) || 0)) map.set(p.id, p);
-        });
+        remote.forEach((p) => { if (p && p.id) map.set(p.id, p); });
+        // Conserva productos locales nuevos (nunca los de demostración).
+        local.forEach((p) => { if (p && p.id && !p.demo && !map.has(p.id)) map.set(p.id, p); });
         return JSON.stringify([...map.values()]);
       }
     } catch (e) {}
@@ -5069,6 +5077,75 @@
 
   // Los hashes del admin ya no se usan: la contraseña vive en Firebase Auth.
   try { localStorage.removeItem(ADMIN_KEY); } catch (e) {}
+
+  /* ====================== PEDIDOS EN TIEMPO REAL (por documento) ====================== */
+  const ORDERS_COL = "pedidos";
+  let ordersUnsub = null;
+  let ordersPushTimer = null;
+  let ordersReady = false;
+  let remoteOrders = new Map();
+
+  function orderRank(o) {
+    const pay = (x) => (x.status === "returned" ? 2 : x.status === "paid" ? 1 : 0);
+    const ship = (x) => (x.shipping === "received" ? 2 : x.shipping === "sent" ? 1 : 0);
+    return pay(o) * 10 + ship(o);
+  }
+
+  function startOrdersSync() {
+    if (!FB_DB || typeof firebase === "undefined") return;
+    const user = firebase.auth().currentUser;
+    if (ordersUnsub) { ordersUnsub(); ordersUnsub = null; }
+    remoteOrders = new Map();
+    ordersReady = false;
+    if (!user) return;
+    const isAdmin = user.email === ADMIN_FB_EMAIL;
+    const col = FB_DB.collection(ORDERS_COL);
+    const query = isAdmin ? col : col.where("ownerUid", "==", user.uid);
+    ordersUnsub = query.onSnapshot((snap) => {
+      snap.docs.forEach((d) => remoteOrders.set(d.id, d.data()));
+      const map = new Map();
+      [...remoteOrders.values(), ...ORDERS].forEach((o) => {
+        if (!o || !o.id) return;
+        const prev = map.get(o.id);
+        map.set(o.id, !prev || orderRank(o) >= orderRank(prev) ? { ...o } : prev);
+      });
+      const merged = [...map.values()].sort((a, b) => (a.number || 0) - (b.number || 0));
+      if (JSON.stringify(merged) !== JSON.stringify(ORDERS)) {
+        ORDERS = merged;
+        try { localStorage.setItem(ORDERS_KEY, JSON.stringify(ORDERS)); } catch (e) {}
+        saveFinanceSnapshot();
+        syncApply("gliim_orders_v1");
+      }
+      ordersReady = true;
+      scheduleOrdersPush();
+    }, (err) => console.warn("GLIIM pedidos:", err.message));
+  }
+
+  function scheduleOrdersPush() {
+    if (!ordersReady || !FB_DB || typeof firebase === "undefined" || !firebase.auth().currentUser) return;
+    clearTimeout(ordersPushTimer);
+    ordersPushTimer = setTimeout(pushOrders, 700);
+  }
+
+  async function pushOrders() {
+    if (!FB_DB || typeof firebase === "undefined") return;
+    const user = firebase.auth().currentUser;
+    if (!user) return;
+    const isAdmin = user.email === ADMIN_FB_EMAIL;
+    try {
+      const batch = FB_DB.batch();
+      let n = 0;
+      for (const o of ORDERS) {
+        const prev = remoteOrders.get(o.id);
+        if (!isAdmin && o.ownerUid && o.ownerUid !== user.uid) continue;
+        const data = { ...o, ownerUid: prev ? prev.ownerUid : (o.ownerUid || user.uid) };
+        if (prev && JSON.stringify(prev) === JSON.stringify(data)) continue;
+        batch.set(FB_DB.collection(ORDERS_COL).doc(o.id), data);
+        n += 1;
+      }
+      if (n) await batch.commit();
+    } catch (e) { console.warn("GLIIM pedidos push:", e.code || e.message); }
+  }
 
   initRealtime();
 
