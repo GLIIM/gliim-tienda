@@ -1890,10 +1890,22 @@
     "Reloj", "Reloj vintage", "Earcuffs", "Sarcillos", "Argollas"
   ];
 
+  // Limpia categorías (texto corto, sin caracteres de control ni etiquetas).
+  function sanitizeCategories(list) {
+    if (!Array.isArray(list)) return DEFAULT_CATEGORIES.slice();
+    const seen = new Set();
+    const out = [];
+    list.forEach((c) => {
+      const s = String(c == null ? "" : c).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60);
+      if (s && !seen.has(s.toLowerCase())) { seen.add(s.toLowerCase()); out.push(s); }
+    });
+    return out.length ? out.slice(0, 100) : DEFAULT_CATEGORIES.slice();
+  }
+
   function loadCategories() {
     try {
       const list = JSON.parse(localStorage.getItem(CATS_KEY) || "null");
-      if (Array.isArray(list) && list.length) return list;
+      if (Array.isArray(list) && list.length) return sanitizeCategories(list);
     } catch (e) {}
     return DEFAULT_CATEGORIES.slice();
   }
@@ -2261,7 +2273,8 @@
   }
 
   function saveOrders() {
-    localStorage.setItem(ORDERS_KEY, JSON.stringify(ORDERS));
+    try { localStorage.setItem(ORDERS_KEY, JSON.stringify(ORDERS)); }
+    catch (e) { showToast("No hay espacio para guardar el pedido"); return; }
     saveFinanceSnapshot();
   }
 
@@ -2375,7 +2388,8 @@
   }
 
   function saveCart() {
-    localStorage.setItem(CART_KEY, JSON.stringify(cart));
+    try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); }
+    catch (e) { showToast("No hay espacio para guardar el carrito"); }
     autoSaveCartToAccount();
   }
 
@@ -3257,7 +3271,13 @@
   }
 
   function admDownloadCsv(filename, rows) {
-    const csv = rows.map((r) => r.map((c) => '"' + String(c == null ? "" : c).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+    // Evita inyección de fórmulas al abrir el CSV en Excel/Sheets.
+    const cell = (c) => {
+      let s = String(c == null ? "" : c);
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return '"' + s.replace(/"/g, '""') + '"';
+    };
+    const csv = rows.map((r) => r.map(cell).join(",")).join("\r\n");
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -3656,7 +3676,7 @@
       alert("Esa categoría ya existe.");
       return;
     }
-    CATEGORIES.push(value);
+    CATEGORIES.push(value.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60));
     input.value = "";
     admAfterCategoriesChange();
   });
@@ -3755,6 +3775,10 @@
     const file = e.target.files[0];
     e.target.value = "";
     if (!file) return;
+    if (file.size > 8 * 1024 * 1024) {
+      alert("El respaldo es demasiado grande (máximo 8 MB).");
+      return;
+    }
     try {
       const data = JSON.parse(await file.text());
       const rawList = Array.isArray(data) ? data : data.products;
@@ -3801,7 +3825,7 @@
       if (!confirm("Se reemplazarán los " + admProducts.length + " productos actuales por " + list.length + ". ¿Continuar?")) return;
       admProducts = list;
       if (Array.isArray(data.categories) && data.categories.length) {
-        CATEGORIES = data.categories;
+        CATEGORIES = sanitizeCategories(data.categories);
         admSaveCategories();
         renderAllCategories();
         admFillCategories();
@@ -3934,7 +3958,7 @@
     const p1 = adm("adm-new-pass").value;
     const p2 = adm("adm-new-pass2").value;
     adm("adm-pass-error").hidden = true;
-    if (p1.length < 4) return admAuthError("adm-pass-error", "La contraseña debe tener al menos 4 caracteres.");
+    if (p1.length < 8) return admAuthError("adm-pass-error", "La contraseña debe tener al menos 8 caracteres.");
     if (p1 !== p2) return admAuthError("adm-pass-error", "Las contraseñas no coinciden.");
     const data = admAuthData();
     if (!data) return;
@@ -4164,6 +4188,33 @@
   const emailEnabled = () => !!(EMAIL_CONFIG.serviceId && EMAIL_CONFIG.templateId && EMAIL_CONFIG.publicKey);
   const makeCode = () => String(Math.floor(1000 + Math.random() * 9000)); // código de 4 dígitos;
   const codeHash = (id, code, kind) => admFallbackHash(id + ":" + kind + ":" + code);
+
+  // Límite de intentos para los códigos de 4 dígitos.
+  const CODE_ATTEMPTS_KEY = "gliim_code_attempts_v1";
+  const CODE_MAX_TRIES = 8;
+  const CODE_WINDOW = 10 * 60 * 1000;
+  function codeAttempts(kind) {
+    try {
+      const a = JSON.parse(localStorage.getItem(CODE_ATTEMPTS_KEY) || "{}")[kind];
+      if (!a || Date.now() - a.t > CODE_WINDOW) return { n: 0, t: 0 };
+      return a;
+    } catch (e) { return { n: 0, t: 0 }; }
+  }
+  function codeBlocked(kind) { return codeAttempts(kind).n >= CODE_MAX_TRIES; }
+  function codeFail(kind) {
+    try {
+      const all = JSON.parse(localStorage.getItem(CODE_ATTEMPTS_KEY) || "{}");
+      all[kind] = { n: codeAttempts(kind).n + 1, t: Date.now() };
+      localStorage.setItem(CODE_ATTEMPTS_KEY, JSON.stringify(all));
+    } catch (e) {}
+  }
+  function codeClear(kind) {
+    try {
+      const all = JSON.parse(localStorage.getItem(CODE_ATTEMPTS_KEY) || "{}");
+      delete all[kind];
+      localStorage.setItem(CODE_ATTEMPTS_KEY, JSON.stringify(all));
+    } catch (e) {}
+  }
   let pendingActivation = null;
 
   async function sendCodeEmail(to, code, kind) {
@@ -4199,7 +4250,10 @@
       return Array.isArray(list) ? list : [];
     } catch (e) { return []; }
   }
-  function accSaveCustomers(list) { localStorage.setItem(CUSTOMERS_KEY, JSON.stringify(list)); }
+  function accSaveCustomers(list) {
+    try { localStorage.setItem(CUSTOMERS_KEY, JSON.stringify(list)); }
+    catch (e) { alert("El almacenamiento del teléfono está lleno. Descarga un respaldo y elimina datos antiguos."); }
+  }
   function accCurrent() {
     const id = localStorage.getItem(CUSTOMER_SESSION) || sessionStorage.getItem(CUSTOMER_SESSION);
     if (!id) return null;
@@ -4397,7 +4451,7 @@
     if (!municipality) return accErr("acc-register-error", "Escribe tu municipio.");
     if (normPhone(whatsapp).length < 7) return accErr("acc-register-error", "Escribe un número de WhatsApp válido.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return accErr("acc-register-error", "Escribe un correo electrónico válido.");
-    if (pass.length < 4) return accErr("acc-register-error", "La contraseña debe tener al menos 4 caracteres.");
+    if (pass.length < 8) return accErr("acc-register-error", "La contraseña debe tener al menos 8 caracteres.");
     if (accCustomers().some((c) => normPhone(c.whatsapp) === normPhone(whatsapp))) {
       return accErr("acc-register-error", "Ya existe una cuenta con ese WhatsApp.");
     }
@@ -4496,7 +4550,7 @@
     const p1 = document.getElementById("acc-new-pass").value;
     const p2 = document.getElementById("acc-new-pass2").value;
     document.getElementById("acc-pass-error").hidden = true;
-    if (p1.length < 4) return accErr("acc-pass-error", "La contraseña debe tener al menos 4 caracteres.");
+    if (p1.length < 8) return accErr("acc-pass-error", "La contraseña debe tener al menos 8 caracteres.");
     if (p1 !== p2) return accErr("acc-pass-error", "Las contraseñas no coinciden.");
     Object.assign(customer, await accMakeHash(p1));
     accUpdate(customer);
@@ -4522,7 +4576,7 @@
     const email = document.getElementById("rec-email").value.trim().toLowerCase();
     const pass = document.getElementById("rec-pass").value;
     document.getElementById("rec-error").hidden = true;
-    if (pass.length < 4) return accErr("rec-error", "La contraseña debe tener al menos 4 caracteres.");
+    if (pass.length < 8) return accErr("rec-error", "La contraseña debe tener al menos 8 caracteres.");
     const customer = accCustomers().find((c) =>
       normPhone(c.whatsapp) === normPhone(phone) && String(c.email || "").toLowerCase() === email);
     if (!customer) return accErr("rec-error", "No encontramos una cuenta con ese WhatsApp y correo en este teléfono.");
@@ -4531,9 +4585,14 @@
       if (!customer.resetHash || Date.now() > (customer.resetExpires || 0)) {
         return accErr("rec-error", "El código expiró. Envía uno nuevo.");
       }
+      if (codeBlocked("reset")) {
+        return accErr("rec-error", "Demasiados intentos. Espera 10 minutos o envía un código nuevo.");
+      }
       if (codeHash(customer.id, code, "reset") !== customer.resetHash) {
+        codeFail("reset");
         return accErr("rec-error", "Código incorrecto.");
       }
+      codeClear("reset");
       delete customer.resetHash;
       delete customer.resetExpires;
     }
@@ -4582,9 +4641,14 @@
     if (!customer.activationHash || Date.now() > (customer.activationExpires || 0)) {
       return accErr("activate-error", "El código expiró. Pide uno nuevo.");
     }
+    if (codeBlocked("activate")) {
+      return accErr("activate-error", "Demasiados intentos. Espera 10 minutos o pide un código nuevo.");
+    }
     if (codeHash(customer.id, code, "activate") !== customer.activationHash) {
+      codeFail("activate");
       return accErr("activate-error", "Código incorrecto.");
     }
+    codeClear("activate");
     customer.activated = true;
     delete customer.activationHash;
     delete customer.activationExpires;
