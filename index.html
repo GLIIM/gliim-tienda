@@ -1687,7 +1687,7 @@
         <p class="co-info">Escribe el WhatsApp y el correo con los que te registraste en este teléfono.</p>
         <label class="co-field"><span>Número de WhatsApp</span><input id="rec-phone" type="tel" inputmode="tel" /></label>
         <label class="co-field"><span>Correo electrónico</span><input id="rec-email" type="email" /></label>
-        <label class="co-field" id="rec-code-wrap" hidden><span>Código recibido por correo</span><input id="rec-code" type="text" inputmode="numeric" maxlength="6" /></label>
+        <label class="co-field" id="rec-code-wrap" hidden><span>Código recibido por correo</span><input id="rec-code" type="text" inputmode="numeric" maxlength="4" /></label>
         <label class="co-field"><span>Nueva contraseña</span><input id="rec-pass" type="password" autocomplete="new-password" /></label>
         <p class="co-info" id="rec-sent" hidden></p>
         <p class="cart-error" id="rec-error" hidden></p>
@@ -1718,7 +1718,7 @@
       <h3 class="account-block-title">Activa tu cuenta</h3>
       <p class="co-info" id="activate-info"></p>
       <form class="co-form" id="account-activate-form" novalidate>
-        <label class="co-field"><span>Código de 6 dígitos</span><input id="activate-code" type="text" inputmode="numeric" maxlength="6" /></label>
+        <label class="co-field"><span>Código de 4 dígitos</span><input id="activate-code" type="text" inputmode="numeric" maxlength="4" /></label>
         <p class="cart-error" id="activate-error" hidden></p>
         <button class="cart-btn-primary" type="submit">Activar cuenta</button>
         <button class="cart-btn-ghost" type="button" id="activate-resend">Reenviar código</button>
@@ -3563,7 +3563,7 @@
      Pega aquí tus claves cuando crees la cuenta en emailjs.com (ver README-GLIIM.md). */
   const EMAIL_CONFIG = { serviceId: "", templateId: "", publicKey: "" };
   const emailEnabled = () => !!(EMAIL_CONFIG.serviceId && EMAIL_CONFIG.templateId && EMAIL_CONFIG.publicKey);
-  const makeCode = () => String(Math.floor(100000 + Math.random() * 900000));
+  const makeCode = () => String(Math.floor(1000 + Math.random() * 9000)); // código de 4 dígitos;
   const codeHash = (id, code, kind) => admFallbackHash(id + ":" + kind + ":" + code);
   let pendingActivation = null;
 
@@ -3787,7 +3787,7 @@
       document.getElementById("account-register-form").reset();
       try {
         await sendCodeEmail(email, code, "activate");
-        accShowActivation(customer, "Te enviamos un código de 6 dígitos a " + email + ".");
+        accShowActivation(customer, "Te enviamos un código de 4 dígitos a " + email + ".");
       } catch (err) {
         accShowActivation(customer, "No pudimos enviar el correo (" + err.message + "). Puedes reenviarlo.");
       }
