@@ -974,6 +974,21 @@
   .adm-icon-btn.danger:hover { border-color: var(--brand); color: var(--brand-ink); }
   .adm-empty { margin: 4px 0; font-size: 12.5px; color: var(--fg-muted); }
   .adm-backup { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.order-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin: 14px 0; }
+.order-stat { border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 2px; background: var(--surface-2); }
+.order-stat span { font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); }
+.order-stat strong { font-size: 15px; }
+.order-chip { display: inline-block; font-size: 9px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; border-radius: 999px; padding: 2px 8px; margin-left: 6px; vertical-align: middle; }
+.order-chip.pending { background: #fff3d6; color: #8a6100; border: 1px solid #f0d99b; }
+.order-chip.paid { background: #e2f6e8; color: #146c2e; border: 1px solid #b7e3c4; }
+.order-chip.returned { background: #f3e8ea; color: #8a3243; border: 1px solid #e6c3cb; }
+.order-chip.neutral { background: #f1f1f4; color: #55505a; border: 1px solid #ddd7e0; }
+.account-order-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.fin-table-wrap { overflow-x: auto; margin-top: 12px; }
+.fin-table { width: 100%; border-collapse: collapse; font-size: 11.5px; min-width: 560px; }
+.fin-table th, .fin-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.fin-table thead th { font-size: 9.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--fg-muted); }
+.fin-table tfoot th { border-top: 2px solid var(--border); border-bottom: 0; }
   .adm-cats { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
   .adm-cats li {
     display: inline-flex; align-items: center; gap: 6px;
@@ -1362,6 +1377,14 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         Nuevo producto
       </button>
+      <button class="adm-nav-btn" type="button" data-view="orders">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        Pedidos
+      </button>
+      <button class="adm-nav-btn" type="button" data-view="finance">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
+        Finanzas
+      </button>
       <button class="adm-nav-btn" type="button" data-view="rate">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
         Tasa BCV
@@ -1406,8 +1429,8 @@
         </label>
 
         <label class="adm-field">
-          <span>Código del producto</span>
-          <input id="adm-code" type="text" placeholder="Automático · ej: 443" autocomplete="off" />
+          <span>Código del producto <em>lo asigna el sistema</em></span>
+          <input id="adm-code" type="text" placeholder="Automático" autocomplete="off" readonly aria-readonly="true" />
         </label>
 
         <div class="adm-field">
@@ -1445,6 +1468,11 @@
         <label class="adm-field adm-price">
           <span>Precio al gran mayor <em>opcional · 40+ piezas</em></span>
           <input id="adm-gran" type="text" inputmode="decimal" placeholder="Igual al mayor si se deja vacío" />
+        </label>
+
+        <label class="adm-field">
+          <span>Cantidad en inventario <em>opcional · ej: 20 relojes</em></span>
+          <input id="adm-stock" type="number" inputmode="numeric" min="0" step="1" placeholder="Vacío = sin límite" />
         </label>
 
         <div class="adm-field">
@@ -1492,6 +1520,34 @@
             <button class="adm-btn-ghost" id="adm-order-copy" type="button">Copiar mensaje</button>
           </div>
           <div class="order-built" id="adm-order-result"></div>
+        </section>
+      </section>
+
+      <section class="adm-view" id="adm-view-orders" hidden>
+        <section class="adm-card">
+          <div class="adm-list-head">
+            <h2 class="adm-title">Pedidos</h2>
+            <span class="adm-count" id="adm-orders-count">0 pedidos</span>
+          </div>
+          <p class="adm-hint">Al marcar un pedido como <strong>pagado</strong> se descuenta del inventario. Con <strong>devolución</strong> el inventario regresa.</p>
+          <div class="order-stats" id="adm-order-stats"></div>
+          <ul class="adm-list" id="adm-orders"></ul>
+          <p class="adm-empty" id="adm-orders-empty">Aún no hay pedidos.</p>
+        </section>
+      </section>
+
+      <section class="adm-view" id="adm-view-finance" hidden>
+        <section class="adm-card">
+          <div class="adm-list-head">
+            <h2 class="adm-title">Finanzas</h2>
+            <span class="adm-count">Mensual</span>
+          </div>
+          <p class="adm-hint">Resumen de cada mes. Se renueva solo cada mes y queda guardado. Puedes descargarlo.</p>
+          <div id="adm-finance"></div>
+          <div class="adm-backup" style="margin-top: 16px">
+            <button type="button" class="adm-btn-ghost" id="adm-finance-download">Descargar finanzas (CSV)</button>
+            <button type="button" class="adm-btn-ghost" id="adm-orders-download">Descargar pedidos (CSV)</button>
+          </div>
         </section>
       </section>
 
@@ -1613,6 +1669,12 @@
       <label class="co-field" id="co-agency-wrap" hidden><span>Agencia de envío</span>
         <select id="co-agency"><option>MRW</option><option>ZOOM</option><option>LAE</option></select>
       </label>
+      <label class="co-field" id="co-agency-code-wrap" hidden><span>Código de agencia <em>opcional</em></span>
+        <input id="co-agency-code" type="text" placeholder="Ej: 0123" autocomplete="off" />
+      </label>
+      <label class="co-field" id="co-agency-address-wrap" hidden><span>Dirección de la agencia donde recibirás</span>
+        <input id="co-agency-address" type="text" placeholder="Dirección de la agencia" autocomplete="off" />
+      </label>
       <label class="co-field"><span>Nota para el pedido <em>opcional</em></span>
         <input id="co-note" type="text" placeholder="Ej: entregar el sábado" />
       </label>
@@ -1711,6 +1773,7 @@
         <label class="co-field"><span>Número de WhatsApp</span><input id="acc-phone" type="tel" inputmode="tel" placeholder="0414-0000000" /></label>
         <label class="co-field"><span>Correo electrónico</span><input id="acc-email" type="email" autocomplete="email" placeholder="tucorreo@ejemplo.com" /></label>
         <label class="co-field"><span>Contraseña</span><input id="acc-pass" type="password" autocomplete="new-password" /></label>
+        <p class="co-info">Te enviaremos un código de 4 dígitos a tu correo para verificarlo. Si no lo ves, revisa Spam o Correo no deseado.</p>
         <p class="cart-error" id="acc-register-error" hidden></p>
         <button class="cart-btn-primary" type="submit">Crear cuenta</button>
       </form>
@@ -1741,6 +1804,12 @@
         <ul class="account-carts" id="acc-carts"></ul>
         <p class="account-empty" id="acc-carts-empty">No tienes carritos guardados.</p>
         <button class="cart-btn-ghost" id="acc-save-cart" type="button">Guardar carrito actual</button>
+      </div>
+
+      <div class="account-block">
+        <h3>Mis pedidos</h3>
+        <ul class="account-carts" id="acc-orders"></ul>
+        <p class="account-empty" id="acc-orders-empty">No tienes pedidos todavía.</p>
       </div>
 
       <div class="account-block">
@@ -1848,7 +1917,8 @@
       material: MATERIAL_LABEL[p.material] || "",
       category: p.category || "",
       variants,
-      soldOut: !!p.soldOut || (variants.length > 0 && variants.every((v) => v.soldOut))
+      soldOut: !!p.soldOut || (variants.length > 0 && variants.every((v) => v.soldOut)),
+      stock: p.stock == null ? null : Math.max(0, Number(p.stock) || 0)
     };
   }
 
@@ -1916,6 +1986,8 @@
     HAS_SAVED = SAVED.length > 0;
     const fallback = localStorage.getItem(SEED_KEY) ? [] : DEMO_PRODUCTS;
     PRODUCTS = (HAS_SAVED ? SAVED : fallback).map((p, i) => toShopProduct(p, i));
+    // Si el inventario (menos lo reservado) llegó a 0, se muestra agotado.
+    PRODUCTS.forEach((p) => { if (availableFor(p) === 0) p.soldOut = true; });
   }
 
   /* ====================== MARCADORES VISUALES ====================== */
@@ -2130,6 +2202,106 @@
     renderProducts(list);
   }
 
+  /* ====================== PEDIDOS, INVENTARIO Y FINANZAS ====================== */
+  const ORDERS_KEY = "gliim_orders_v1";
+  const FIN_KEY = "gliim_finance_v1";
+  const ORDER_STATUS = { pending: "Pendiente", paid: "Pagado", returned: "Devuelto" };
+  let ORDERS = loadOrders();
+
+  function loadOrders() {
+    try {
+      const list = JSON.parse(localStorage.getItem(ORDERS_KEY) || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+
+  function saveOrders() {
+    localStorage.setItem(ORDERS_KEY, JSON.stringify(ORDERS));
+    saveFinanceSnapshot();
+  }
+
+  function nextOrderNumber() {
+    return ORDERS.reduce((max, o) => Math.max(max, Number(o.number) || 0), 0) + 1;
+  }
+
+  function reservedQty(productId) {
+    return ORDERS
+      .filter((o) => o.status === "pending")
+      .reduce((sum, o) => sum + (o.items || [])
+        .filter((i) => i.productId === productId)
+        .reduce((x, i) => x + Number(i.qty || 0), 0), 0);
+  }
+
+  // Disponibles = stock - lo reservado por pedidos pendientes (aún no pagados).
+  function availableFor(product) {
+    if (!product || product.stock == null) return null;
+    return Math.max(0, Number(product.stock) - reservedQty(product.id));
+  }
+
+  function adjustStock(productId, delta) {
+    const saved = loadSaved();
+    const p = saved.find((x) => x.id === productId);
+    if (!p || p.stock == null) return false;
+    p.stock = Math.max(0, Number(p.stock) + delta);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    return true;
+  }
+
+  function monthKey(iso) {
+    return String(iso || new Date().toISOString()).slice(0, 7);
+  }
+
+  function financeByMonth() {
+    const months = {};
+    ORDERS.forEach((o) => {
+      const k = monthKey(o.createdAt);
+      const m = months[k] || (months[k] = { orders: 0, paid: 0, pending: 0, returned: 0, revenue: 0, revenueBs: 0, units: 0 });
+      m.orders += 1;
+      if (o.status === "paid") {
+        m.paid += 1;
+        m.revenue += Number(o.total) || 0;
+        m.revenueBs += (Number(o.total) || 0) * (Number(o.bcv) || 0);
+        (o.items || []).forEach((i) => (m.units += Number(i.qty) || 0));
+      } else if (o.status === "returned") {
+        m.returned += 1;
+      } else {
+        m.pending += 1;
+      }
+    });
+    return months;
+  }
+
+  function saveFinanceSnapshot() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FIN_KEY) || "{}");
+      const months = financeByMonth();
+      Object.keys(months).forEach((k) => (saved[k] = months[k]));
+      localStorage.setItem(FIN_KEY, JSON.stringify(saved));
+    } catch (e) {}
+  }
+
+  // Guarda el carrito del cliente en su cuenta automáticamente.
+  function autoSaveCartToAccount() {
+    try {
+      const sid = localStorage.getItem("gliim_customer_session_v1") || sessionStorage.getItem("gliim_customer_session_v1");
+      if (!sid) return;
+      const list = JSON.parse(localStorage.getItem("gliim_customers_v1") || "[]");
+      const buyer = list.find((c) => c.id === sid);
+      if (!buyer) return;
+      buyer.carts = buyer.carts || [];
+      const items = cart.map((c) => ({ id: c.id, qty: c.qty }));
+      const entry = buyer.carts.find((c) => c.id === "auto");
+      if (items.length) {
+        if (entry) { entry.items = items; entry.date = new Date().toISOString(); }
+        else buyer.carts.push({ id: "auto", date: new Date().toISOString(), label: "Carrito actual", items });
+      } else if (entry) {
+        buyer.carts = buyer.carts.filter((c) => c.id !== "auto");
+      }
+      if (buyer.carts.length > 20) buyer.carts = buyer.carts.slice(-20);
+      localStorage.setItem("gliim_customers_v1", JSON.stringify(list));
+    } catch (e) {}
+  }
+
   seedDemoProducts();
   ensureCodes();
   ensureDemoImages();
@@ -2153,12 +2325,14 @@
 
   function saveCart() {
     localStorage.setItem(CART_KEY, JSON.stringify(cart));
+    autoSaveCartToAccount();
   }
 
   function resolveLine(id) {
     const parts = String(id).split("::");
     const product = PRODUCTS.find((p) => p.id === parts[0]);
     if (!product) return null;
+    if (availableFor(product) === 0) return null; // sin inventario disponible
     const base = { productId: product.id, category: product.category || "Sin categoría" };
     if (parts[1]) {
       const variant = (product.variants || []).find((v) => v.id === parts[1]);
@@ -2207,8 +2381,16 @@
   }
 
   function addToCart(id) {
-    if (!resolveLine(id)) {
+    const line = resolveLine(id);
+    if (!line) {
       showToast("Producto agotado");
+      return;
+    }
+    const product = PRODUCTS.find((p) => p.id === line.productId);
+    const avail = availableFor(product);
+    const inCart = cart.filter((c) => c.id === id).reduce((n, c) => n + c.qty, 0);
+    if (avail != null && inCart >= avail) {
+      showToast(avail > 0 ? "Solo quedan " + avail + " disponibles" : "Producto agotado");
       return;
     }
     const item = cart.find((c) => c.id === id);
@@ -2254,6 +2436,14 @@
   function changeQty(id, delta) {
     const item = cart.find((c) => c.id === id);
     if (!item) return;
+    if (delta > 0) {
+      const line = resolveLine(id);
+      const avail = line ? availableFor(PRODUCTS.find((p) => p.id === line.productId)) : null;
+      if (avail != null && item.qty >= avail) {
+        showToast(avail > 0 ? "Solo quedan " + avail + " disponibles" : "Producto agotado");
+        return;
+      }
+    }
     item.qty += delta;
     if (item.qty <= 0) {
       cart = cart.filter((c) => c.id !== id);
@@ -2524,10 +2714,13 @@
   });
 
   /* Datos del cliente (se guardan para la próxima vez) */
-  const CO_FIELDS = ["co-name", "co-last", "co-cedula", "co-phone", "co-location", "co-delivery", "co-agency", "co-note"];
+  const CO_FIELDS = ["co-name", "co-last", "co-cedula", "co-phone", "co-location", "co-delivery", "co-agency", "co-agency-code", "co-agency-address", "co-note"];
 
   function syncDelivery() {
-    document.getElementById("co-agency-wrap").hidden = document.getElementById("co-delivery").value !== "envio";
+    const isEnvio = document.getElementById("co-delivery").value === "envio";
+    document.getElementById("co-agency-wrap").hidden = !isEnvio;
+    document.getElementById("co-agency-code-wrap").hidden = !isEnvio;
+    document.getElementById("co-agency-address-wrap").hidden = !isEnvio;
   }
 
   function saveCheckout() {
@@ -2561,12 +2754,18 @@
       location: document.getElementById("co-location").value.trim(),
       delivery: document.getElementById("co-delivery").value,
       agency: document.getElementById("co-agency").value,
+      agencyCode: document.getElementById("co-agency-code").value.trim(),
+      agencyAddress: document.getElementById("co-agency-address").value.trim(),
       note: document.getElementById("co-note").value.trim()
     };
   }
 
   function deliveryText(c) {
-    return c.delivery === "envio" ? "Envío nacional · " + c.agency : "Entrega personal · Centro de Caracas";
+    if (c.delivery !== "envio") return "Entrega personal · Centro de Caracas";
+    let txt = "Envío nacional · " + c.agency;
+    if (c.agencyCode) txt += " · código " + c.agencyCode;
+    if (c.agencyAddress) txt += " · recibe en " + c.agencyAddress;
+    return txt;
   }
 
   function renderConfirm() {
@@ -2616,6 +2815,7 @@
     const c = clientData();
     const total = cartTotal();
     const groups = cartGroups(items);
+    const orderNumber = nextOrderNumber();
 
     let n = 0;
     const lines = groups.map(([cat, list]) =>
@@ -2626,7 +2826,7 @@
     ).join("\n");
 
     const msg =
-      "*NUEVO PEDIDO - GLIIM*\n\n" +
+      "*NUEVO PEDIDO #" + orderNumber + " - GLIIM*\n\n" +
       "Recibe: " + c.name + (c.last ? " " + c.last : "") + "\n" +
       "Cédula: " + c.cedula + "\n" +
       (c.phone ? "Teléfono: " + c.phone + "\n" : "") +
@@ -2638,22 +2838,55 @@
       (bcvRate ? "\n" + bsFmt(total * bcvRate) + " · tasa " + bsFmt(bcvRate) + " por $" : "");
 
     window.open("https://wa.me/584245765763?text=" + encodeURIComponent(msg), "_blank", "noopener");
-    showToast("Abriendo WhatsApp…");
 
     const buyer = accCurrent();
+    const order = {
+      id: "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      number: orderNumber,
+      createdAt: new Date().toISOString(),
+      status: "pending",     // pago: pending | paid | returned
+      shipping: "pending",   // entrega: pending | sent | received
+      tier: priceTier,
+      total,
+      bcv: bcvRate,
+      customerId: buyer ? buyer.id : null,
+      items: items.map((it) => ({
+        productId: it.line.productId,
+        code: it.line.code || "",
+        name: it.line.name,
+        variantName: it.line.variantName || "",
+        qty: it.qty,
+        unit: activeUnit(it.line)
+      })),
+      client: { ...c },
+      paidAt: null,
+      returnedAt: null,
+      sentAt: null,
+      receivedAt: null
+    };
+    ORDERS.push(order);
+    saveOrders();
+
     if (buyer) {
       if (c.location && buyer.location !== c.location) buyer.location = c.location;
       buyer.carts = buyer.carts || [];
       buyer.carts.push({
         id: "s" + Date.now().toString(36),
         date: new Date().toISOString(),
-        label: "Pedido enviado",
+        label: "Pedido #" + orderNumber + " enviado",
         items: cart.map((c) => ({ id: c.id, qty: c.qty }))
       });
       if (buyer.carts.length > 20) buyer.carts = buyer.carts.slice(-20);
       accUpdate(buyer);
       accRenderCarts();
+      accRenderOrders();
     }
+
+    cart = [];
+    saveCart();
+    renderCart();
+    if (!admPanel.hidden) { admRenderOrders(); admRenderFinance(); }
+    showToast("Pedido #" + orderNumber + " enviado por WhatsApp");
   });
 
   pruneCart();
@@ -2772,11 +3005,16 @@
   function admRenderList() {
     const list = adm("adm-list");
     const q = adm("adm-search").value.trim().toLowerCase();
-    const filtered = q ? admProducts.filter((p) => p.name.toLowerCase().includes(q)) : admProducts;
+    const filtered = q
+      ? admProducts.filter((p) =>
+          String(p.name || "").toLowerCase().includes(q) ||
+          String(p.code || "").toLowerCase().includes(q) ||
+          (p.variants || []).some((v) => String(v.code || "").toLowerCase().includes(q)))
+      : admProducts;
     list.innerHTML = "";
     adm("adm-count").textContent = admProducts.length + (admProducts.length === 1 ? " producto" : " productos");
     adm("adm-empty").textContent = admProducts.length
-      ? "No encontramos productos con ese nombre."
+      ? "No encontramos productos con ese nombre o código."
       : "Aún no has cargado productos.";
     adm("adm-empty").hidden = filtered.length > 0;
 
@@ -2792,6 +3030,7 @@
           ${p.category ? `<span class="adm-chip-mini cat">${admEscape(p.category)}</span>` : ""}
           ${(p.variants || []).length ? `<span class="adm-chip-mini cat">${p.variants.length} modelos</span>` : ""}
           ${p.soldOut ? `<span class="adm-chip-mini soldout">Agotado</span>` : ""}
+          ${p.stock != null ? `<span class="adm-chip-mini cat">Stock ${Number(p.stock)}</span>` : ""}
           <p class="adm-item-prices">Detal ${admMoney(p.price)} · Mayor ${admMoney(p.mayor)}${p.granMayor ? " · Gran " + admMoney(p.granMayor) : ""}</p>
         </div>
         <div class="adm-item-actions">
@@ -2807,6 +3046,90 @@
         </div>`;
       list.appendChild(li);
     });
+  }
+
+  function admOrderChips(o) {
+    const pay = o.status === "paid"
+      ? '<span class="order-chip paid">Pagado</span>'
+      : o.status === "returned"
+        ? '<span class="order-chip returned">Devuelto</span>'
+        : '<span class="order-chip pending">Pago pendiente</span>';
+    const ship = o.shipping === "received"
+      ? '<span class="order-chip paid">Recibido</span>'
+      : o.shipping === "sent"
+        ? '<span class="order-chip pending">Enviado</span>'
+        : '<span class="order-chip neutral">En espera</span>';
+    return pay + ship;
+  }
+
+  function admRenderOrders() {
+    const el = adm("adm-orders");
+    if (!el) return;
+    const paid = ORDERS.filter((o) => o.status === "paid");
+    const pending = ORDERS.filter((o) => o.status === "pending");
+    const returned = ORDERS.filter((o) => o.status === "returned");
+    const revenue = paid.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    adm("adm-order-stats").innerHTML = `
+      <div class="order-stat"><span>Pedidos</span><strong>${ORDERS.length}</strong></div>
+      <div class="order-stat"><span>Pendientes</span><strong>${pending.length}</strong></div>
+      <div class="order-stat"><span>Pagados</span><strong>${paid.length}</strong></div>
+      <div class="order-stat"><span>Devueltos</span><strong>${returned.length}</strong></div>
+      <div class="order-stat"><span>Ganancias</span><strong>${usd(revenue)}</strong></div>`;
+    adm("adm-orders-count").textContent = ORDERS.length + (ORDERS.length === 1 ? " pedido" : " pedidos");
+    adm("adm-orders-empty").hidden = ORDERS.length > 0;
+    el.innerHTML = ORDERS.slice().sort((a, b) => b.number - a.number).map((o) => `
+      <li class="adm-item order-item">
+        <div class="adm-item-info">
+          <p class="adm-item-name">Pedido #${Number(o.number)} ${admOrderChips(o)}</p>
+          <p class="adm-item-prices">${new Date(o.createdAt).toLocaleString("es-VE")} · ${admEscape((o.client && o.client.name) || "")} ${admEscape((o.client && o.client.last) || "")}</p>
+          <p class="adm-item-prices">${(o.items || []).map((i) => admEscape(i.name) + (i.variantName ? " " + admEscape(i.variantName) : "") + " ×" + i.qty).join(" · ").slice(0, 220)}</p>
+          <p class="adm-item-prices"><strong>${admMoney(o.total)}</strong>${o.bcv ? " · " + bsFmt((Number(o.total) || 0) * Number(o.bcv)) : ""}</p>
+          ${o.receivedAt ? `<p class="adm-item-prices">Recibido por el cliente: ${new Date(o.receivedAt).toLocaleString("es-VE")}</p>` : ""}
+        </div>
+        <div class="adm-item-actions">
+          ${o.shipping === "pending" && o.status !== "returned" ? `<button class="adm-icon-btn" data-order-sent="${admEscape(o.id)}" title="Marcar como enviado" aria-label="Marcar pedido ${o.number} como enviado"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>` : ""}
+          ${o.status === "pending" ? `<button class="adm-icon-btn" data-order-paid="${admEscape(o.id)}" title="Marcar pedido pagado" aria-label="Marcar pedido ${o.number} como pagado"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>` : ""}
+          ${o.status !== "returned" ? `<button class="adm-icon-btn danger" data-order-return="${admEscape(o.id)}" title="Devolución de pedido" aria-label="Devolver pedido ${o.number}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></button>` : ""}
+        </div>
+      </li>`).join("");
+  }
+
+  function admRenderFinance() {
+    const el = adm("adm-finance");
+    if (!el) return;
+    const months = financeByMonth();
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(FIN_KEY) || "{}"); } catch (e) {}
+    const keys = [...new Set([...Object.keys(saved), ...Object.keys(months)])].sort().reverse();
+    if (!keys.length) {
+      el.innerHTML = '<p class="adm-hint">Aún no hay datos. Los pedidos pagados aparecerán aquí.</p>';
+      return;
+    }
+    const m = (k) => months[k] || saved[k] || {};
+    const total = keys.reduce((acc, k) => {
+      const x = m(k);
+      acc.orders += x.orders || 0; acc.paid += x.paid || 0;
+      acc.revenue += x.revenue || 0; acc.units += x.units || 0;
+      return acc;
+    }, { orders: 0, paid: 0, revenue: 0, units: 0 });
+    el.innerHTML = `<div class="fin-table-wrap"><table class="fin-table">
+      <thead><tr><th>Mes</th><th>Pedidos</th><th>Pagados</th><th>Pend.</th><th>Dev.</th><th>Ingresos $</th><th>Ingresos Bs</th><th>Unidades</th></tr></thead>
+      <tbody>${keys.map((k) => { const x = m(k); return `<tr><td>${k}</td><td>${x.orders || 0}</td><td>${x.paid || 0}</td><td>${x.pending || 0}</td><td>${x.returned || 0}</td><td>${admMoney(x.revenue || 0)}</td><td>${x.revenueBs ? bsFmt(x.revenueBs) : "-"}</td><td>${x.units || 0}</td></tr>`; }).join("")}</tbody>
+      <tfoot><tr><th>Total</th><th>${total.orders}</th><th>${total.paid}</th><th></th><th></th><th>${admMoney(total.revenue)}</th><th></th><th>${total.units}</th></tr></tfoot>
+    </table></div>
+    <p class="adm-hint">Cada mes se guarda automáticamente. Puedes descargarlo en CSV.</p>`;
+  }
+
+  function admDownloadCsv(filename, rows) {
+    const csv = rows.map((r) => r.map((c) => '"' + String(c == null ? "" : c).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
   function admShowView(name) {
@@ -2979,6 +3302,8 @@
     const price = admParsePrice(adm("adm-price").value);
     const mayor = admParsePrice(adm("adm-mayor").value);
     const granMayor = admParsePrice(adm("adm-gran").value) || null;
+    const stockRaw = adm("adm-stock").value.trim();
+    const stock = stockRaw === "" ? null : Math.max(0, parseInt(stockRaw, 10) || 0);
 
     if (!name) return admShowError("Escribe el nombre del producto.");
     if (price <= 0 || mayor <= 0) return admShowError("Coloca el precio al detal y el precio al mayor.");
@@ -3026,6 +3351,7 @@
       price,
       mayor,
       granMayor,
+      stock,
       material: admMaterial,
       soldOut: admSoldOut,
       variants,
@@ -3058,6 +3384,7 @@
     adm("adm-price").value = String(p.price).replace(".", ",");
     adm("adm-mayor").value = String(p.mayor).replace(".", ",");
     adm("adm-gran").value = p.granMayor != null ? String(p.granMayor).replace(".", ",") : "";
+    adm("adm-stock").value = p.stock == null ? "" : String(p.stock);
     admFillCategories(p.category);
     admMaterial = p.material || "acero";
     adm("adm-material-group").querySelectorAll("button").forEach((b) =>
@@ -3196,6 +3523,72 @@
     admAfterCategoriesChange();
   });
 
+  adm("adm-orders").addEventListener("click", (e) => {
+    const sentBtn = e.target.closest("[data-order-sent]");
+    if (sentBtn) {
+      const o = ORDERS.find((x) => x.id === sentBtn.dataset.orderSent);
+      if (!o || o.shipping !== "pending") return;
+      o.shipping = "sent";
+      o.sentAt = new Date().toISOString();
+      saveOrders();
+      admRenderOrders();
+      admRenderFinance();
+      showToast("Pedido #" + o.number + " marcado como enviado");
+      return;
+    }
+    const paidBtn = e.target.closest("[data-order-paid]");
+    if (paidBtn) {
+      const o = ORDERS.find((x) => x.id === paidBtn.dataset.orderPaid);
+      if (!o || o.status !== "pending") return;
+      if (!confirm("¿Marcar el pedido #" + o.number + " como pagado? Se descontará del inventario.")) return;
+      (o.items || []).forEach((i) => adjustStock(i.productId, -i.qty));
+      o.status = "paid";
+      o.paidAt = new Date().toISOString();
+      saveOrders();
+      admRefreshShop();
+      admRenderOrders();
+      admRenderFinance();
+      showToast("Pedido #" + o.number + " pagado");
+      return;
+    }
+    const retBtn = e.target.closest("[data-order-return]");
+    if (retBtn) {
+      const o = ORDERS.find((x) => x.id === retBtn.dataset.orderReturn);
+      if (!o || o.status === "returned") return;
+      if (!confirm("¿Devolver el pedido #" + o.number + "? El inventario se liberará.")) return;
+      if (o.status === "paid") (o.items || []).forEach((i) => adjustStock(i.productId, i.qty));
+      o.status = "returned";
+      o.returnedAt = new Date().toISOString();
+      saveOrders();
+      admRefreshShop();
+      admRenderOrders();
+      admRenderFinance();
+      showToast("Pedido #" + o.number + " devuelto");
+    }
+  });
+
+  adm("adm-finance-download").addEventListener("click", () => {
+    const months = financeByMonth();
+    const rows = [["Mes", "Pedidos", "Pagados", "Pendientes", "Devueltos", "Ingresos USD", "Ingresos Bs", "Unidades"]];
+    Object.keys(months).sort().forEach((k) => {
+      const m = months[k];
+      rows.push([k, m.orders, m.paid, m.pending, m.returned, m.revenue.toFixed(2), m.revenueBs.toFixed(2), m.units]);
+    });
+    admDownloadCsv("gliim-finanzas-" + new Date().toISOString().slice(0, 10) + ".csv", rows);
+  });
+
+  adm("adm-orders-download").addEventListener("click", () => {
+    const rows = [["Pedido", "Fecha", "Pago", "Entrega", "Cliente", "Productos", "Total USD", "Tasa BCV", "Total Bs"]];
+    ORDERS.slice().sort((a, b) => a.number - b.number).forEach((o) => rows.push([
+      o.number, new Date(o.createdAt).toLocaleString("es-VE"), ORDER_STATUS[o.status] || o.status,
+      o.shipping === "received" ? "Recibido" : o.shipping === "sent" ? "Enviado" : "En espera",
+      ((o.client && o.client.name) || "") + " " + ((o.client && o.client.last) || ""),
+      (o.items || []).map((i) => i.name + (i.variantName ? " " + i.variantName : "") + " x" + i.qty).join(" | "),
+      Number(o.total || 0).toFixed(2), Number(o.bcv || 0).toFixed(2), (Number(o.total || 0) * Number(o.bcv || 0)).toFixed(2)
+    ]));
+    admDownloadCsv("gliim-pedidos-" + new Date().toISOString().slice(0, 10) + ".csv", rows);
+  });
+
   adm("adm-export").addEventListener("click", () => {
     const data = { version: 2, bcv: localStorage.getItem(BCV_KEY) || "", categories: CATEGORIES, products: admProducts };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -3232,6 +3625,7 @@
           price: num(p.price),
           mayor: num(p.mayor),
           granMayor: (() => { const g = p.granMayor != null && p.granMayor !== "" ? num(p.granMayor) : null; if (g == null) return null; const m = num(p.mayor); return m > 0 ? Math.min(g, m) : null; })(),
+          stock: p.stock != null && p.stock !== "" ? Math.max(0, Math.floor(num(p.stock))) : null,
           material: p.material === "oro" ? "oro" : "acero",
           category: text(p.category, 60),
           soldOut: !!p.soldOut,
@@ -3353,6 +3747,8 @@
     admRenderCats();
     admFillCategories();
     admRenderBcv();
+    admRenderOrders();
+    admRenderFinance();
     admResetForm();
     admShowView("products");
   }
@@ -3680,6 +4076,37 @@
     saveCheckout();
   }
 
+  function accRenderOrders() {
+    const customer = accCurrent();
+    const ul = document.getElementById("acc-orders");
+    if (!ul) return;
+    ul.innerHTML = "";
+    const orders = customer
+      ? ORDERS.filter((o) =>
+          o.customerId === customer.id ||
+          (o.client && normPhone(o.client.phone || "") && normPhone(o.client.phone || "") === normPhone(customer.whatsapp)))
+          .sort((a, b) => b.number - a.number)
+      : [];
+    document.getElementById("acc-orders-empty").hidden = orders.length > 0;
+    orders.forEach((o) => {
+      const li = document.createElement("li");
+      li.className = "account-cart";
+      const ship = o.shipping === "received" ? "Recibido" : o.shipping === "sent" ? "Enviado" : "En espera";
+      const pay = o.status === "paid" ? "Pagado" : o.status === "returned" ? "Devuelto" : "Pago pendiente";
+      li.innerHTML = `
+        <div class="account-cart-info">
+          <p><strong>Pedido #${Number(o.number)}</strong> · ${ship} · ${pay}</p>
+          <p class="account-line">${escHtml((o.items || []).map((i) => i.name + " ×" + i.qty).join(", ").slice(0, 140))}</p>
+          <p class="account-line">${usd(o.total)}${o.bcv ? " · " + bsFmt(o.total * o.bcv) : ""}</p>
+        </div>
+        ${o.shipping !== "received" && o.status !== "returned"
+          ? `<button class="cart-btn-ghost" type="button" data-acc-received="${escHtml(o.id)}">Pedido recibido</button>`
+          : ""}
+      `;
+      ul.appendChild(li);
+    });
+  }
+
   function accRenderCarts() {
     const customer = accCurrent();
     const ul = document.getElementById("acc-carts");
@@ -3724,6 +4151,7 @@
       ? count + (count === 1 ? " artículo" : " artículos") + " · " + usd(total) + (bcvRate ? " · " + bsFmt(total * bcvRate) : "")
       : "Tu carrito está vacío.";
     accRenderCarts();
+    accRenderOrders();
   }
 
   function accShowActivation(customer, info) {
@@ -3796,7 +4224,7 @@
       document.getElementById("account-register-form").reset();
       try {
         await sendCodeEmail(email, code, "activate");
-        accShowActivation(customer, "Te enviamos un código de 4 dígitos a " + email + ".");
+        accShowActivation(customer, "Te enviamos un código de 4 dígitos a " + email + ". Si no lo ves, revisa Spam o Correo no deseado.");
       } catch (err) {
         accShowActivation(customer, "No pudimos enviar el correo (" + err.message + "). Puedes reenviarlo.");
       }
@@ -3940,7 +4368,7 @@
     try {
       await sendCodeEmail(customer.email, code, "reset");
       const sent = document.getElementById("rec-sent");
-      sent.textContent = "Código enviado a " + customer.email + ". Escríbelo abajo.";
+      sent.textContent = "Código enviado a " + customer.email + ". Escríbelo abajo. Si no lo ves, revisa Spam o Correo no deseado.";
       sent.hidden = false;
     } catch (err) {
       accErr("rec-error", "No se pudo enviar el código: " + err.message);
@@ -4033,6 +4461,19 @@
   document.getElementById("acc-open-cart").addEventListener("click", () => {
     accClose();
     openCart();
+  });
+
+  document.getElementById("acc-orders").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-acc-received]");
+    if (!btn) return;
+    const o = ORDERS.find((x) => x.id === btn.dataset.accReceived);
+    if (!o || o.shipping === "received") return;
+    o.shipping = "received";
+    o.receivedAt = new Date().toISOString();
+    saveOrders();
+    accRenderOrders();
+    if (!admPanel.hidden) admRenderOrders();
+    showToast("Pedido #" + o.number + " marcado como recibido");
   });
 
   document.getElementById("acc-logout").addEventListener("click", () => {
