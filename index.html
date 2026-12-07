@@ -657,6 +657,15 @@
   .co-form { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; }
   .co-form[hidden] { display: none; }
   .co-field { display: flex; flex-direction: column; gap: 5px; }
+  .password-wrap { position: relative; display: block; width: 100%; }
+  .password-wrap input { padding-right: 42px !important; }
+  .password-eye {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
+    border: 0; background: transparent; color: var(--fg-muted); cursor: pointer; border-radius: 8px;
+  }
+  .password-eye:hover { color: var(--fg); background: rgba(23,20,26,.05); }
+  .password-eye svg { width: 17px; height: 17px; }
   .pay-field { border: 0; padding: 0; margin: 0; }
   .pay-field legend { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); margin-bottom: 6px; }
   .pay-toggle { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -1416,7 +1425,7 @@
         <div class="hero-search-row">
           <div class="hero-search">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input id="search-input" type="search" placeholder="Buscar productos" aria-label="Buscar productos" />
+            <input id="search-input" type="search" name="gliim_product_query" placeholder="Buscar productos" aria-label="Buscar productos" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" value="" />
             <button class="search-go" aria-label="Buscar">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
             </button>
@@ -2707,7 +2716,11 @@
   // Abono: reserva solo cuando el admin confirma la inicial (initialPaid).
   function orderHoldsStock(o) {
     if (!o || o.status !== "pending" || o.expired) return false;
-    if (o.payMethod === "abono") return !!o.initialPaid;
+    if (o.payMethod === "abono") {
+      if (!o.initialPaid) return false;
+      if (o.dueAt && Date.now() > new Date(o.dueAt).getTime()) return false;
+      return true;
+    }
     // contado / legacy: los pedidos antiguos sin campo stockHeld se consideran retenidos
     if (o.stockHeld === false) return false;
     return true;
@@ -3116,7 +3129,7 @@
         const ship = received ? "Recibido" : paid ? "Proceso de envío" : "En espera";
         const pay = paid ? "Pago completado" : expired ? "Abono vencido" : (isAbono && o.initialPaid ? "Inicial pagada" : "Pago pendiente");
         const abonoLine = isAbono
-          ? `<p class="confirm-help"><strong>Abono:</strong> inicial ${usd(Number(o.initialAmount||5))} (parte del total) · ${Number(o.abonoDays||0)} días${Number(o.abonoFee||0) > 0 ? " · recargo +" + usd(Number(o.abonoFee||0)) : " · sin recargo"} · vence ${o.dueAt ? new Date(o.dueAt).toLocaleString("es-VE") : ""}. Si no completas el pago dentro del plazo, la inicial no se devuelve y los productos vuelven al stock.</p>`
+          ? `<p class="confirm-help"><strong>Abono:</strong> inicial ${usd(Number(o.initialAmount||5))} (parte del total) · ${Number(o.abonoDays||0)} días${Number(o.abonoFee||0) > 0 ? " · recargo +" + usd(Number(o.abonoFee||0)) : " · sin recargo"} · vence ${o.dueAt ? new Date(o.dueAt).toLocaleString("es-VE") : "al pagar la inicial"}. Si no completas el pago dentro del plazo, la inicial no se devuelve y los productos vuelven al stock.</p>`
           : "";
         sentEl.innerHTML = `
           <div class="confirm-block confirm-address">
@@ -3330,7 +3343,7 @@
     const abonoFee = isAbono ? abonoFeeForDays(abonoDays) : 0;
     const orderTotal = cartTotal() + abonoFee;
     const initial = isAbono ? Math.min(5, orderTotal) : 0;
-    const dueAt = isAbono ? new Date(Date.now() + abonoDays * 24 * 60 * 60 * 1000).toISOString() : null;
+    const dueAt = null; // el plazo empieza al confirmar la inicial
     const lines = items.map((it, idx) => (idx + 1) + ". " + it.line.name + (it.line.variantName ? " (" + it.line.variantName + ")" : "") + " x" + it.qty + " - " + usd(activeUnit(it.line) * it.qty)).join("\n");
     const msg =
       "*NUEVO PEDIDO #" + orderNumber + " - GLIIM*\n\n" +
@@ -3602,7 +3615,36 @@
 
   pruneCart();
   syncTierWithCart();
+  function initPasswordEyes() {
+    const eye = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const eyeOff = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.4 10.4 0 0 1 12 20C5 20 1 12 1 12a18.5 18.5 0 0 1 4.2-5.3"/><path d="M9.9 4.2A10.4 10.4 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.3 3.2"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/><path d="m1 1 22 22"/></svg>';
+    document.querySelectorAll('input[type="password"]').forEach((input) => {
+      if (input.dataset.passwordEyeReady) return;
+      const wrap = document.createElement("span");
+      wrap.className = "password-wrap";
+      input.parentNode.insertBefore(wrap, input);
+      wrap.appendChild(input);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "password-eye";
+      btn.setAttribute("aria-label", "Ver contraseña");
+      btn.setAttribute("aria-pressed", "false");
+      btn.title = "Ver contraseña";
+      btn.innerHTML = eye;
+      btn.addEventListener("click", () => {
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        btn.setAttribute("aria-label", show ? "Ocultar contraseña" : "Ver contraseña");
+        btn.setAttribute("aria-pressed", show ? "true" : "false");
+        btn.title = show ? "Ocultar contraseña" : "Ver contraseña";
+        btn.innerHTML = show ? eyeOff : eye;
+      });
+      wrap.appendChild(btn);
+      input.dataset.passwordEyeReady = "1";
+    });
+  }
   renderCart();
+  initPasswordEyes();
 
   /* ====================== PANEL DE ADMINISTRACIÓN ====================== */
   const adm = (id) => document.getElementById(id);
@@ -3894,7 +3936,7 @@
   }
 
   function admOrderChips(o) {
-    const expired = !!o.expired || (o.payMethod === "abono" && o.status === "pending" && !o.initialPaid && o.dueAt && Date.now() > new Date(o.dueAt).getTime());
+    const expired = !!o.expired || (o.payMethod === "abono" && o.status === "pending" && o.initialPaid && o.dueAt && Date.now() > new Date(o.dueAt).getTime());
     const pay = o.status === "paid"
       ? '<span class="order-chip paid">Pago: completado</span>'
       : expired
@@ -3916,8 +3958,12 @@
   }
   function orderIsAbono(o){ return o && o.payMethod === "abono"; }
   function abonoExpired(o){
-    if(!orderIsAbono(o) || o.status !== "pending" || o.expired) return !!(o && o.expired);
-    return !!(o.dueAt && Date.now() > new Date(o.dueAt).getTime() && !o.initialPaid);
+    if(!o) return false;
+    if(o.expired) return true;
+    if(!orderIsAbono(o) || o.status !== "pending") return false;
+    // Vence solo mientras hay inicial reservada sin pago completado.
+    if(!o.initialPaid) return false;
+    return !!(o.dueAt && Date.now() > new Date(o.dueAt).getTime());
   }
   function admRenderOrders() {
     const el = adm("adm-orders");
@@ -3925,11 +3971,12 @@
     // marcar vencidos de abono (sin inicial) automáticamente
     let changed = false;
     ORDERS.forEach((o) => {
-      if (orderIsAbono(o) && o.status === "pending" && !o.initialPaid && !o.expired && o.dueAt && Date.now() > new Date(o.dueAt).getTime()) {
+      if (orderIsAbono(o) && o.status === "pending" && o.initialPaid && !o.expired && o.dueAt && Date.now() > new Date(o.dueAt).getTime()) {
         o.expired = true;
         o.expiredAt = new Date().toISOString();
         o.stockHeld = false;
         changed = true;
+        saveOrders();
       }
     });
     if (changed) saveOrders();
@@ -3955,7 +4002,7 @@
         <div class="adm-item-info">
           <p class="adm-item-name">Pedido #${Number(o.number)} ${admOrderChips(o)}</p>
           <p class="adm-item-prices"><strong>${payLabel}</strong>${isAbono ? ` · ${Number(o.abonoDays||0)} días · inicial ${usd(Number(o.initialAmount||5))}${o.initialPaid ? " (pagada)" : " (pendiente)"}` : ""}</p>
-          ${isAbono ? `<p class="adm-item-prices">Vence: ${admEscape(due)}${expired ? " · <strong>VENCIDO</strong>" : ""}</p>` : ""}
+          ${isAbono ? `<p class="adm-item-prices">Vence: ${admEscape(due || "al pagar la inicial")}${expired ? " · <strong>VENCIDO</strong>" : ""}</p>` : ""}
           <p class="adm-item-prices">${new Date(o.createdAt).toLocaleString("es-VE")} · ${admEscape((o.client && o.client.name) || "")} ${admEscape((o.client && o.client.last) || "")}</p>
           <p class="adm-item-prices">${(o.items || []).map((i) => admEscape(i.name) + (i.variantName ? " " + admEscape(i.variantName) : "") + " ×" + i.qty).join(" · ").slice(0, 220)}</p>
           <p class="adm-item-prices"><strong>${admMoney(o.total)}</strong>${o.bcv ? " · " + bsFmt((Number(o.total) || 0) * Number(o.bcv)) : ""}${isAbono && Number(o.abonoFee||0) > 0 ? ` <span class="adm-item-prices">(incluye +${usd(Number(o.abonoFee||0))} abono)</span>` : (isAbono ? ` <span class="adm-item-prices">(abono sin recargo)</span>` : "")}</p>
@@ -4090,6 +4137,8 @@ function admRenderFinance() {
       o.initialPaidAt = new Date().toISOString();
       o.stockHeld = true;
       o.expired = false;
+      const abonoDays = Number(o.abonoDays) || 3;
+      o.dueAt = new Date(Date.now() + abonoDays * 24 * 60 * 60 * 1000).toISOString();
       saveOrders();
       admRenderOrders();
       admRenderFinance();
@@ -5262,7 +5311,7 @@ function admFillCategories(selected) {
       : [];
     // auto-marcar vencidos de abono (solo visual/local; admin también lo marca)
     orders.forEach((o) => {
-      if (o.payMethod === "abono" && o.status === "pending" && !o.initialPaid && !o.expired && o.dueAt && Date.now() > new Date(o.dueAt).getTime()) {
+      if (o.payMethod === "abono" && o.status === "pending" && o.initialPaid && !o.expired && o.dueAt && Date.now() > new Date(o.dueAt).getTime()) {
         o.expired = true; o.expiredAt = new Date().toISOString(); o.stockHeld = false;
       }
     });
@@ -5293,7 +5342,7 @@ function admFillCategories(selected) {
       const received = o.shipping === "received";
       const paid = o.status === "paid";
       const isAbono = o.payMethod === "abono";
-      const expired = !!o.expired || (isAbono && o.status === "pending" && !o.initialPaid && o.dueAt && Date.now() > new Date(o.dueAt).getTime());
+      const expired = !!o.expired || (isAbono && o.status === "pending" && o.initialPaid && o.dueAt && Date.now() > new Date(o.dueAt).getTime());
       const cancelable = o.status === "pending" && !expired && !o.initialPaid;
       const payChip = paid
         ? '<span class="order-chip paid">Pago: completado</span>'
@@ -5617,12 +5666,20 @@ function admFillCategories(selected) {
     const p1 = document.getElementById("acc-new-pass").value;
     const p2 = document.getElementById("acc-new-pass2").value;
     document.getElementById("acc-pass-error").hidden = true;
-    if (p1.length < 8) return accErr("acc-pass-error", "La contraseña debe tener al menos 8 caracteres.");
-    if (p1 !== p2) return accErr("acc-pass-error", "Las contraseñas no coinciden.");
-    Object.assign(customer, await accMakeHash(p1));
-    accUpdate(customer);
-    document.getElementById("account-pass-form").reset();
-    showToast("Contraseña actualizada");
+    if (p1.length < 8) return accErr("acc-pass-error", "La contraseÃ±a debe tener al menos 8 caracteres.");
+    if (p1 !== p2) return accErr("acc-pass-error", "Las contraseÃ±as no coinciden.");
+    try {
+      // Cuentas reales Firebase: cambiar tambiÃ©n la contraseÃ±a de inicio de sesiÃ³n.
+      if (typeof firebase !== "undefined" && firebase.auth && firebase.auth().currentUser) {
+        await firebase.auth().currentUser.updatePassword(p1);
+      }
+      Object.assign(customer, await accMakeHash(p1));
+      accUpdate(customer);
+      document.getElementById("account-pass-form").reset();
+      showToast("ContraseÃ±a actualizada");
+    } catch (err) {
+      accErr("acc-pass-error", "No se pudo cambiar: " + (err.message || err.code || "Vuelve a iniciar sesiÃ³n"));
+    }
   });
 
   /* Recuperación de contraseña (solo en este teléfono) */
@@ -5689,6 +5746,21 @@ function admFillCategories(selected) {
     document.getElementById("rec-sent").hidden = true;
     const customer = accCustomers().find((c) =>
       String(c.email || "").toLowerCase() === email);
+    // Cuenta real Firebase: recuperar la contraseÃ±a de inicio de sesiÃ³n (no solo la local).
+    if (customer && customer.firebaseUid && typeof firebase !== "undefined" && firebase.auth && firebase.apps && firebase.apps.length) {
+      try {
+        await firebase.auth().sendPasswordResetEmail(customer.email || email);
+        const sent = document.getElementById("rec-sent");
+        sent.textContent = "Te enviamos un enlace para cambiar tu contraseÃ±a a " + email + ". Revisa tambiÃ©n Spam o Correo no deseado.";
+        sent.hidden = false;
+        return;
+      } catch (e) {
+        if (e && (e.code === "auth/user-not-found" || e.code === "auth/invalid-email")) {
+          return accErr("rec-error", "No encontramos una cuenta con ese correo.");
+        }
+        return accErr("rec-error", "No pudimos enviar la recuperaciÃ³n. Revisa tu conexiÃ³n e intÃ©ntalo de nuevo.");
+      }
+    }
     if (!customer) {
       // La cuenta puede existir en Firebase (otro teléfono). Usar recuperación de Firebase.
       try {
@@ -6107,7 +6179,15 @@ function admFillCategories(selected) {
   function orderRank(o) {
     const pay = (x) => (x.status === "returned" ? 2 : x.status === "paid" ? 1 : 0);
     const ship = (x) => (x.shipping === "received" ? 2 : x.shipping === "sent" ? 1 : 0);
-    return pay(o) * 10 + ship(o);
+    let rank = pay(o) * 10 + ship(o);
+    if (o.initialPaid) rank += 0.1;
+    if (o.initialPaidAt) rank += 0.01;
+    if (o.paidAt) rank += 0.1;
+    if (o.returnedAt) rank += 0.1;
+    if (o.receivedAt) rank += 0.1;
+    if (o.expired) rank += 0.05;
+    if (o.stockHeld) rank += 0.01;
+    return rank;
   }
 
   function startOrdersSync() {
