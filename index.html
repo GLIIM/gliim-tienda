@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'nonce-gliim2026' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: file: https://miwango.com; connect-src 'self' https://api.emailjs.com https://api.imgbb.com https://miwango.com https://*.googleapis.com https://*.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; manifest-src 'self'; worker-src 'self'" />
 <meta name="referrer" content="no-referrer" />
 <meta name="theme-color" content="#ff0149" />
@@ -65,8 +65,14 @@
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
   }
-  button { font-family: inherit; }
+  html, body { max-width: 100%; overflow-x: clip; }
+  button { font-family: inherit; touch-action: manipulation; }
   button:disabled { opacity: .5; cursor: not-allowed; }
+  /* En móvil, campos de 16px para que iOS no haga zoom al escribir */
+  @media (max-width: 640px) {
+    input:not([type=range]):not([type=checkbox]):not([type=radio]),
+    select, textarea { font-size: 16px !important; }
+  }
   :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   a { color: inherit; }
   img, svg { display: block; }
@@ -2272,7 +2278,14 @@
     const fallback = localStorage.getItem(SEED_KEY) ? [] : DEMO_PRODUCTS;
     PRODUCTS = (HAS_SAVED ? SAVED : fallback).map((p, i) => toShopProduct(p, i));
     // Si el inventario (menos lo reservado) llegó a 0, se muestra agotado.
-    PRODUCTS.forEach((p) => { if (availableFor(p) === 0) p.soldOut = true; });
+    PRODUCTS.forEach((p) => {
+      if (availableFor(p) === 0) p.soldOut = true;
+      const withStock = (p.variants || []).filter((v) => v.stock != null);
+      if (withStock.length) {
+        p.variantAvailable = withStock.reduce((s, v) => s + (availableFor(p, v) || 0), 0);
+        if (p.variantAvailable === 0) p.soldOut = true;
+      }
+    });
   }
 
   /* ====================== MARCADORES VISUALES ====================== */
@@ -2509,7 +2522,11 @@
             ${bcvRate ? `<span class="product-bs">Bs. ${(activeUnit(p) * bcvRate).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>` : ""}
           </div>
           ${tierChipsHtml(p)}
-          ${p.stock != null ? `<span class="product-stock${availableFor(p) === 0 ? " empty" : ""}">${availableFor(p) === 0 ? "Agotado" : "Disponibles " + availableFor(p)}</span>` : ""}
+          ${p.stock != null
+            ? `<span class="product-stock${availableFor(p) === 0 ? " empty" : ""}">${availableFor(p) === 0 ? "Agotado" : "Disponibles " + availableFor(p)}</span>`
+            : p.variantAvailable != null
+              ? `<span class="product-stock${p.variantAvailable === 0 ? " empty" : ""}">${p.variantAvailable === 0 ? "Agotado" : "Disponibles " + p.variantAvailable}</span>`
+              : ""}
           ${p.material ? `<span class="product-material">${esc(p.material)}</span>` : ""}
           ${p.code ? `<span class="product-code">#${esc(p.code)}</span>` : ""}
           ${p.variants.length
@@ -2576,6 +2593,24 @@
     return ORDERS.reduce((max, o) => Math.max(max, Number(o.number) || 0), 0) + 1;
   }
 
+  // Número ÚNICO de pedido: contador atómico en Firestore (si no hay conexión, local).
+  async function nextOrderNumberAsync() {
+    try {
+      if (FB_DB && typeof firebase !== "undefined" && firebase.auth().currentUser) {
+        const ref = FB_DB.collection("contadores").doc("pedidos");
+        return await FB_DB.runTransaction(async (tx) => {
+          const snap = await tx.get(ref);
+          const next = ((snap.exists ? Number(snap.data().n) : 0) || 0) + 1;
+          tx.set(ref, { n: next });
+          return next;
+        });
+      }
+    } catch (e) {
+      console.warn("GLIIM contador:", e.code || e.message);
+    }
+    return nextOrderNumber();
+  }
+
   function reservedQty(productId, variantId) {
     return ORDERS
       .filter((o) => o.status === "pending")
@@ -2594,10 +2629,20 @@
     return Math.max(0, Number(product.stock) - reservedQty(product.id));
   }
 
-  function adjustStock(productId, delta) {
+  // Descuenta/regresa inventario de una línea (respeta el stock del modelo).
+  function adjustStock(item, delta) {
     const saved = loadSaved();
-    const p = saved.find((x) => x.id === productId);
-    if (!p || p.stock == null) return false;
+    const p = saved.find((x) => x.id === item.productId);
+    if (!p) return false;
+    if (item.variantId) {
+      const v = (p.variants || []).find((x) => x.id === item.variantId);
+      if (v && v.stock != null) {
+        v.stock = Math.max(0, Number(v.stock) + delta);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+        return true;
+      }
+    }
+    if (p.stock == null) return false;
     p.stock = Math.max(0, Number(p.stock) + delta);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     return true;
@@ -3265,7 +3310,7 @@
       </div>`;
   }
 
-  document.getElementById("cart-send").addEventListener("click", () => {
+  document.getElementById("cart-send").addEventListener("click", async () => {
     const items = cartItems();
     if (!items.length) return;
     if (!document.getElementById("confirm-address-check")?.checked) {
@@ -3275,7 +3320,7 @@
     const c = clientData();
     const total = cartTotal();
     const groups = cartGroups(items);
-    const orderNumber = nextOrderNumber();
+    const orderNumber = await nextOrderNumberAsync();
 
     let n = 0;
     const lines = groups.map(([cat, list]) =>
@@ -3297,7 +3342,14 @@
       "*Total (" + TIER_LABEL[priceTier].toLowerCase() + "): " + usd(total) + "*" +
       (bcvRate ? "\n" + bsFmt(total * bcvRate) + " · tasa " + bsFmt(bcvRate) + " por $" : "");
 
-    window.open("https://wa.me/584245765763?text=" + encodeURIComponent(msg), "_blank", "noopener");
+    // Enlace real para abrir WhatsApp (más confiable que window.open en iPhone/Android).
+    const waLink = document.createElement("a");
+    waLink.href = "https://wa.me/584245765763?text=" + encodeURIComponent(msg);
+    waLink.target = "_blank";
+    waLink.rel = "noopener";
+    document.body.appendChild(waLink);
+    waLink.click();
+    waLink.remove();
 
     const buyer = accCurrent();
     const order = {
@@ -4170,7 +4222,7 @@
       const o = ORDERS.find((x) => x.id === paidBtn.dataset.orderPaid);
       if (!o || o.status !== "pending") return;
       if (!confirm("¿Marcar el pedido #" + o.number + " como pagado? Se descontará del inventario.")) return;
-      (o.items || []).forEach((i) => adjustStock(i.productId, -i.qty));
+      (o.items || []).forEach((i) => adjustStock(i, -i.qty));
       o.status = "paid";
       o.paidAt = new Date().toISOString();
       saveOrders();
@@ -4185,7 +4237,7 @@
       const o = ORDERS.find((x) => x.id === retBtn.dataset.orderReturn);
       if (!o || o.status === "returned") return;
       if (!confirm("¿Devolver el pedido #" + o.number + "? El inventario se liberará.")) return;
-      if (o.status === "paid") (o.items || []).forEach((i) => adjustStock(i.productId, i.qty));
+      if (o.status === "paid") (o.items || []).forEach((i) => adjustStock(i, i.qty));
       o.status = "returned";
       o.returnedAt = new Date().toISOString();
       saveOrders();
@@ -4730,7 +4782,7 @@
   }
 
   adm("adm-order-build").addEventListener("click", admBuildOrder);
-  adm("adm-order-register").addEventListener("click", () => {
+  adm("adm-order-register").addEventListener("click", async () => {
     const items = admParseOrder(adm("adm-order-text").value);
     const lines = items.map((it) => {
       const match = admMatchOrderItem(it);
@@ -4758,7 +4810,7 @@
     const total = lines.reduce((s, l) => s + l.unit * l.qty, 0);
     const order = {
       id: "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      number: nextOrderNumber(),
+      number: await nextOrderNumberAsync(),
       createdAt: new Date().toISOString(),
       status: "pending",
       shipping: "pending",
