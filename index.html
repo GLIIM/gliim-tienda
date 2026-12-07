@@ -115,6 +115,27 @@
   }
   .header-nav a:hover { color: var(--brand-ink); }
   .header-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .header-install {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--brand); background: var(--brand); color: #fff;
+    border-radius: 999px; padding: 9px 15px;
+    font: inherit; font-size: 10.5px; font-weight: 700; letter-spacing: .08em;
+    text-transform: uppercase; cursor: pointer;
+  }
+  .header-install:hover { background: var(--brand-dark); border-color: var(--brand-dark); }
+  .install-short { display: none; }
+  @media (max-width: 760px) {
+    .install-long { display: none; }
+    .install-short { display: inline; }
+    .header-install { padding: 9px 11px; }
+  }
+  @media (max-width: 380px) {
+    .header-install .install-short { display: none; }
+    .header-install { padding: 9px; }
+  }
+  .sent-btn { width: 100%; justify-content: center; display: inline-flex; align-items: center; gap: 6px; }
+  .sent-wait { margin: 6px 0 0; font-size: 10px; font-weight: 700; letter-spacing: .03em; color: var(--brand-ink); text-align: center; }
+  .sent-block .cart-btn-ghost:disabled { opacity: .5; cursor: not-allowed; }
   .header-account {
     display: inline-flex; align-items: center; gap: 6px;
     border: 1px solid var(--border); background: transparent; color: var(--fg);
@@ -1287,6 +1308,10 @@
     </nav>
 
     <div class="header-actions">
+      <button class="header-install" id="install-app" type="button" aria-label="Descargar e instalar app">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span class="install-long">Descargar e instalar app</span><span class="install-short">Instalar</span>
+      </button>
       <button class="header-account" type="button" data-account-open>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
         <span data-account-label>Iniciar sesión</span>
@@ -2926,13 +2951,21 @@
             <p class="confirm-help">Total: ${usd(o.total)}${o.bcv ? " · " + bsFmt(o.total * o.bcv) : ""}</p>
             <p class="confirm-help">Te enviaremos el método de pago por WhatsApp.</p>
           </div>
-          <div class="confirm-block">
-            <h3>¿Ya lo recibiste?</h3>
-            <p class="confirm-help">Cuando tengas tu pedido, márcalo como recibido.</p>
+          <div class="confirm-block sent-block">
+            <h3>${o.shipping === "received" ? "¡Gracias!" : "¿Ya lo recibiste?"}</h3>
+            <p class="confirm-help">${o.shipping === "received"
+              ? "Tu pedido quedó marcado como recibido."
+              : "Cuando tengas tu pedido en tus manos, confírmalo aquí para poder seguir comprando."}</p>
             ${o.shipping !== "received" && o.status !== "returned"
-              ? `<button class="cart-btn-primary" id="cart-sent-received" type="button">Pedido recibido</button>`
+              ? `<button class="cart-btn-primary sent-btn" id="cart-sent-received" type="button">
+                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                   Pedido recibido
+                 </button>`
               : ""}
-            <button class="cart-btn-ghost" id="cart-sent-close" type="button">Seguir comprando</button>
+            <button class="cart-btn-ghost" id="cart-sent-close" type="button" ${o.shipping === "received" || o.status === "returned" ? "" : "disabled"}>Seguir comprando</button>
+            ${o.shipping !== "received" && o.status !== "returned"
+              ? `<p class="sent-wait">Primero confirma que recibiste tu pedido.</p>`
+              : ""}
           </div>`;
         // el pie muestra el pedido enviado, no el carrito (ya vacío)
         document.getElementById("cart-total-label").textContent = "Pedido #" + Number(o.number);
@@ -5730,6 +5763,24 @@
   // Webapp instalable (PWA): solo cuando se sirve por http(s), no en archivo local.
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+  let installPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
+  window.addEventListener("appinstalled", () => { installPrompt = null; showToast("GLIIM instalada"); });
+  document.getElementById("install-app").addEventListener("click", async () => {
+    if (installPrompt) {
+      installPrompt.prompt();
+      const choice = await installPrompt.userChoice.catch(() => ({}));
+      installPrompt = null;
+      showToast(choice && choice.outcome === "accepted" ? "Instalando GLIIM…" : "Puedes instalarla cuando quieras");
+    } else if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
+      showToast("En iPhone: Compartir → Añadir a pantalla de inicio");
+    } else {
+      showToast("Abre el menú del navegador y elige Instalar app / Añadir a pantalla de inicio");
+    }
+  });
+  if (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone) {
+    document.getElementById("install-app").hidden = true;
   }
 
   /* Re-renderizar cuenta tras recargar (F5)/restaurar: la sesión persiste; no se cierra salvo logout. */
