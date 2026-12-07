@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'nonce-gliim2026' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: file: https://miwango.com; connect-src 'self' https://api.emailjs.com https://api.imgbb.com https://miwango.com https://*.googleapis.com https://*.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; manifest-src 'self'; worker-src 'self'" />
 <meta name="referrer" content="no-referrer" />
 <meta name="theme-color" content="#ff0149" />
@@ -6278,27 +6281,86 @@ function admFillCategories(selected) {
           await Promise.all(keys.map((k) => caches.delete(k)));
         }
       } catch (e) {}
-      location.replace(location.origin + location.pathname);
+      location.replace(location.origin + location.pathname + "?_fresh=" + Date.now());
     })();
   }
   // Webapp instalable (PWA): solo cuando se sirve por http(s), no en archivo local.
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
-    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").then((reg) => {
-      // Actualización en tiempo real: si hay versión nueva, avisa y recarga.
-      reg.addEventListener("updatefound", () => {
-        const nuevo = reg.installing;
-        if (!nuevo) return;
-        nuevo.addEventListener("statechange", () => {
-          if (nuevo.state === "installed" && navigator.serviceWorker.controller) {
-            // Avisa y deja al usuario actualizar cuando quiera (sin cortar una compra).
-            const el = document.getElementById("toast");
-            el.innerHTML = 'Hay una versión nueva <button type="button" id="toast-update" style="margin-left:8px;background:none;border:0;color:inherit;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer">Actualizar</button>';
-            el.classList.add("show");
-            document.getElementById("toast-update").addEventListener("click", () => location.reload());
-          }
+    let appReg = null;
+    let remoteHtmlSnapshot = null;
+    let appUpdateShown = false;
+
+    function showAppUpdateToast() {
+      if (appUpdateShown) return;
+      appUpdateShown = true;
+      const el = document.getElementById("toast");
+      if (!el) return;
+      el.innerHTML = 'Hay una versiÃ³n nueva <button type="button" id="toast-update" style="margin-left:8px;background:none;border:0;color:inherit;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer">Actualizar</button>';
+      el.classList.add("show");
+      const btn = document.getElementById("toast-update");
+      if (btn) btn.addEventListener("click", hardUpdateApp);
+    }
+
+    async function hardUpdateApp() {
+      try {
+        if (navigator.serviceWorker) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+        if (window.caches) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch (e) {}
+      const url = new URL(location.href);
+      url.searchParams.delete("reset");
+      url.searchParams.set("_fresh", Date.now().toString());
+      location.replace(url.toString());
+    }
+    window.gliimUpdate = hardUpdateApp;
+
+    async function checkRemoteAppUpdate() {
+      try {
+        const url = new URL(location.origin + location.pathname);
+        url.searchParams.set("_gliim_check", Date.now().toString());
+        const res = await fetch(url.toString(), { cache: "no-store" });
+        if (!res.ok) return;
+        const html = await res.text();
+        if (remoteHtmlSnapshot == null) { remoteHtmlSnapshot = html; return; }
+        if (html !== remoteHtmlSnapshot) {
+          remoteHtmlSnapshot = html;
+          showAppUpdateToast();
+          if (appReg) appReg.update().catch(() => {});
+        }
+      } catch (e) {}
+    }
+
+    function checkUpdates() {
+      if (appReg) appReg.update().catch(() => {});
+      checkRemoteAppUpdate();
+    }
+
+    window.addEventListener("load", async () => {
+      try {
+        appReg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
+        // Si hay versiÃ³n esperando, no dejarla colgada.
+        if (appReg.waiting && navigator.serviceWorker.controller) showAppUpdateToast();
+        appReg.addEventListener("updatefound", () => {
+          const nuevo = appReg.installing;
+          if (!nuevo) return;
+          nuevo.addEventListener("statechange", () => {
+            if (nuevo.state === "installed" && navigator.serviceWorker.controller) showAppUpdateToast();
+          });
         });
-      });
-    }).catch(() => {}));
+        checkUpdates();
+      } catch (e) {}
+    });
+
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdates(); });
+    window.addEventListener("focus", checkUpdates);
+    window.addEventListener("pageshow", checkUpdates);
+    window.addEventListener("online", checkUpdates);
+    setInterval(checkUpdates, 30000);
   }
   let installPrompt = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
