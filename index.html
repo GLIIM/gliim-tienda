@@ -511,8 +511,8 @@
   }
 
   /* ================= CARRITO ================= */
-  body.cart-open { overflow: hidden; }
-  .cart-overlay { position: fixed; inset: 0; z-index: 150; background: rgba(23, 20, 26, .45); }
+  body.cart-open { overflow: hidden; overscroll-behavior: none; }
+  .cart-overlay { position: fixed; inset: 0; z-index: 150; background: rgba(23, 20, 26, .45); overscroll-behavior: none; touch-action: none; }
   .cart-overlay:not([hidden]) { animation: cartFade .2s ease-out; }
   @keyframes cartFade { from { opacity: 0; } to { opacity: 1; } }
   .cart-drawer {
@@ -545,7 +545,7 @@
     display: flex; align-items: center; justify-content: center; cursor: pointer;
   }
   .cart-close:hover { border-color: var(--brand); color: var(--brand-ink); }
-  .cart-body { flex: 1; overflow-y: auto; padding: 8px 20px 20px; }
+  .cart-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; padding: 8px 20px 20px; }
   .cart-list { list-style: none; margin: 0; padding: 0; }
   .cart-item { display: flex; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--border); }
   .cart-thumb {
@@ -3153,10 +3153,27 @@
     renderUndo();
   }
 
+  let _scrollY = 0;
+  function lockBodyScroll() {
+    _scrollY = window.scrollY || 0;
+    document.body.style.position = "fixed";
+    document.body.style.top = "-" + _scrollY + "px";
+    document.body.style.left = "0";
+    document.body.style.right = "0";
+    document.body.classList.add("cart-open");
+  }
+  function unlockBodyScroll() {
+    document.body.classList.remove("cart-open");
+    document.body.style.position = "";
+    document.body.style.top = "";
+    document.body.style.left = "";
+    document.body.style.right = "";
+    window.scrollTo(0, _scrollY);
+  }
   function openCart() {
     document.getElementById("cart-overlay").hidden = false;
     document.getElementById("cart-drawer").hidden = false;
-    document.body.classList.add("cart-open");
+    lockBodyScroll();
     // Si hay un pedido enviado sin confirmar, se vuelve a mostrar hasta marcarlo recibido.
     const sent = ORDERS.find((o) => o.id === lastSentOrderId);
     if (sent && sent.shipping !== "received" && sent.status !== "returned") cartStep = "sent";
@@ -3166,7 +3183,7 @@
   function closeCart() {
     document.getElementById("cart-overlay").hidden = true;
     document.getElementById("cart-drawer").hidden = true;
-    document.body.classList.remove("cart-open");
+    unlockBodyScroll();
     cartStep = "cart";
   }
 
