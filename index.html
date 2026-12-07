@@ -1719,7 +1719,7 @@
             <h2 class="adm-title">Pedidos</h2>
             <span class="adm-count" id="adm-orders-count">0 pedidos</span>
           </div>
-          <p class="adm-hint"><strong>Enviado</strong> = el pedido salió. <strong>Pagado</strong> = el cliente pagó, se descuenta del inventario. <strong>Devolución</strong> = no pagó, el inventario regresa.</p>
+          <p class="adm-hint"><strong>Pagado</strong> = el cliente pagó: se descuenta del inventario y el pedido pasa a <strong>proceso de envío</strong> (el cliente confirma cuando lo reciba). <strong>Devolución</strong> = no pagó: el inventario regresa.</p>
           <div class="order-stats" id="adm-order-stats"></div>
           <ul class="adm-list" id="adm-orders"></ul>
           <p class="adm-empty" id="adm-orders-empty">Aún no hay pedidos.</p>
@@ -3020,8 +3020,10 @@
       const o = ORDERS.find((x) => x.id === lastSentOrderId);
       const sentEl = document.getElementById("cart-sent");
       if (o) {
-        const ship = o.shipping === "received" ? "Recibido" : o.shipping === "sent" ? "Enviado" : "En espera";
-        const pay = o.status === "paid" ? "Pagado" : o.status === "returned" ? "Devuelto" : "Pago pendiente";
+        const received = o.shipping === "received";
+        const paid = o.status === "paid";
+        const ship = received ? "Recibido" : paid ? "Proceso de envío" : "En espera";
+        const pay = paid ? "Pagado" : o.status === "returned" ? "Devuelto" : "Pago pendiente";
         sentEl.innerHTML = `
           <div class="confirm-block confirm-address">
             <h3>Pedido #${Number(o.number)}</h3>
@@ -3030,20 +3032,19 @@
             <p class="confirm-help">Te enviaremos el método de pago por WhatsApp.</p>
           </div>
           <div class="confirm-block sent-block">
-            <h3>${o.shipping === "received" ? "¡Gracias!" : "¿Ya lo recibiste?"}</h3>
-            <p class="confirm-help">${o.shipping === "received"
+            <h3>${received ? "¡Gracias!" : paid ? "Tu pedido está en proceso de envío" : "Pedido en espera de pago"}</h3>
+            <p class="confirm-help">${received
               ? "Tu pedido quedó marcado como recibido."
-              : "Cuando tengas tu pedido en tus manos, confírmalo aquí para poder seguir comprando."}</p>
-            ${o.shipping !== "received" && o.status !== "returned"
+              : paid
+                ? "Cuando lo tengas en tus manos, confírmalo aquí con el botón."
+                : "Cuando el pago se confirme, podrás confirmar la entrega."}</p>
+            ${paid && !received
               ? `<button class="cart-btn-primary sent-btn" id="cart-sent-received" type="button">
                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                    Pedido recibido
                  </button>`
               : ""}
-            <button class="cart-btn-ghost" id="cart-sent-close" type="button" ${o.shipping === "received" || o.status === "returned" ? "" : "disabled"}>Seguir comprando</button>
-            ${o.shipping !== "received" && o.status !== "returned"
-              ? `<p class="sent-wait">Primero confirma que recibiste tu pedido.</p>`
-              : ""}
+            <button class="cart-btn-ghost" id="cart-sent-close" type="button">Seguir comprando</button>
           </div>`;
         // el pie muestra el pedido enviado, no el carrito (ya vacío)
         document.getElementById("cart-total-label").textContent = "Pedido #" + Number(o.number);
@@ -3206,7 +3207,7 @@
     if (e.target.closest("#cart-sent-close")) { closeCart(); return; }
     if (!e.target.closest("#cart-sent-received")) return;
     const o = ORDERS.find((x) => x.id === lastSentOrderId);
-    if (!o || o.shipping === "received") return;
+    if (!o || o.shipping === "received" || o.status !== "paid") return;
     o.shipping = "received";
     o.receivedAt = new Date().toISOString();
     saveOrders();
@@ -3355,15 +3356,6 @@
       "*Total (" + TIER_LABEL[priceTier].toLowerCase() + "): " + usd(total) + "*" +
       (bcvRate ? "\n" + bsFmt(total * bcvRate) + " · tasa " + bsFmt(bcvRate) + " por $" : "");
 
-    // Enlace real para abrir WhatsApp (más confiable que window.open en iPhone/Android).
-    const waLink = document.createElement("a");
-    waLink.href = "https://wa.me/584245765763?text=" + encodeURIComponent(msg);
-    waLink.target = "_blank";
-    waLink.rel = "noopener";
-    document.body.appendChild(waLink);
-    waLink.click();
-    waLink.remove();
-
     const buyer = accCurrent();
     const order = {
       id: "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
@@ -3415,8 +3407,26 @@
     applyFilters();   // refresca "Disponibles" en la tienda
     renderCart();
     if (!admPanel.hidden) { admRenderOrders(); admRenderFinance(); }
-    showToast("Pedido #" + orderNumber + " enviado por WhatsApp");
+    showToast("Pedido #" + orderNumber + " creado");
+    // WhatsApp se abre AL FINAL: el pedido ya quedó guardado aunque el cliente salga.
+    openWhatsApp("https://wa.me/584245765763?text=" + encodeURIComponent(msg));
   });
+
+  // En teléfono conviene abrir en la misma ventana (las apps no tienen pestañas).
+  function openWhatsApp(url) {
+    const isMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (isMobile) {
+      location.href = url;
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
 
   pruneCart();
   syncTierWithCart();
@@ -3719,8 +3729,8 @@
         : '<span class="order-chip pending">Pago: sin confirmar</span>';
     const ship = o.shipping === "received"
       ? '<span class="order-chip paid">Entrega: recibida</span>'
-      : o.shipping === "sent"
-        ? '<span class="order-chip pending">Entrega: enviada</span>'
+      : o.status === "paid"
+        ? '<span class="order-chip pending">Entrega: en proceso</span>'
         : '<span class="order-chip neutral">Entrega: en espera</span>';
     return pay + ship;
   }
@@ -3750,7 +3760,6 @@
           ${o.receivedAt ? `<p class="adm-item-prices">Recibido por el cliente: ${new Date(o.receivedAt).toLocaleString("es-VE")}</p>` : ""}
         </div>
         <div class="adm-item-actions">
-          ${o.shipping === "pending" && o.status !== "returned" ? `<button class="order-action sent" data-order-sent="${admEscape(o.id)}" title="Marcar como enviado" aria-label="Marcar pedido ${o.number} como enviado">Enviado</button>` : ""}
           ${o.status === "pending" ? `<button class="order-action paid" data-order-paid="${admEscape(o.id)}" title="Marcar pedido pagado" aria-label="Marcar pedido ${o.number} como pagado">Pagado</button>` : ""}
           ${o.status !== "returned" ? `<button class="order-action return" data-order-return="${admEscape(o.id)}" title="Devolución de pedido" aria-label="Devolver pedido ${o.number}">Devolución</button>` : ""}
           ${o.status === "returned" ? `<button class="order-action return" data-order-delete="${admEscape(o.id)}" title="Eliminar pedido" aria-label="Eliminar pedido ${o.number}">Eliminar</button>` : ""}
@@ -4218,18 +4227,6 @@
   });
 
   adm("adm-orders").addEventListener("click", (e) => {
-    const sentBtn = e.target.closest("[data-order-sent]");
-    if (sentBtn) {
-      const o = ORDERS.find((x) => x.id === sentBtn.dataset.orderSent);
-      if (!o || o.shipping !== "pending") return;
-      o.shipping = "sent";
-      o.sentAt = new Date().toISOString();
-      saveOrders();
-      admRenderOrders();
-      admRenderFinance();
-      showToast("Pedido #" + o.number + " marcado como enviado");
-      return;
-    }
     const paidBtn = e.target.closest("[data-order-paid]");
     if (paidBtn) {
       const o = ORDERS.find((x) => x.id === paidBtn.dataset.orderPaid);
@@ -5055,8 +5052,13 @@
           <p><strong>Pedido #${Number(o.number)}</strong> · ${ship} · ${pay}</p>
           <p class="account-line">${escHtml((o.items || []).map((i) => i.name + " ×" + i.qty).join(", ").slice(0, 140))}</p>
           <p class="account-line">${usd(o.total)}${o.bcv ? " · " + bsFmt(o.total * o.bcv) : ""}</p>
+          ${o.status === "paid" && o.shipping !== "received"
+            ? `<p class="account-line">Proceso de envío: confirma cuando lo recibas.</p>`
+            : o.status === "pending" && o.shipping !== "received"
+              ? `<p class="account-line">Podrás confirmar la entrega cuando se confirme tu pago.</p>`
+              : ""}
           <div class="account-order-actions">
-            ${o.shipping !== "received" && o.status !== "returned"
+            ${o.status === "paid" && o.shipping !== "received"
               ? `<button class="cart-btn-ghost" type="button" data-acc-received="${escHtml(o.id)}">Pedido recibido</button>`
               : ""}
             ${cancelable
@@ -5533,7 +5535,7 @@
     const received = e.target.closest("[data-acc-received]");
     if (received) {
       const o = ORDERS.find((x) => x.id === received.dataset.accReceived);
-      if (!o || o.shipping === "received") return;
+      if (!o || o.shipping === "received" || o.status !== "paid") return;
       o.shipping = "received";
       o.receivedAt = new Date().toISOString();
       saveOrders();
