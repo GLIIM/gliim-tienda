@@ -3493,9 +3493,13 @@
     const revenue = paidOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
     const units = paidOrders.reduce((s, o) => s + (o.items || []).reduce((x, i) => x + Number(i.qty || 0), 0), 0);
     const avg = paidOrders.length ? revenue / paidOrders.length : 0;
+    const pendingTotal = ORDERS.filter((o) => o.status === "pending").reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const returnedTotal = ORDERS.filter((o) => o.status === "returned").reduce((s, o) => s + (Number(o.total) || 0), 0);
     const cards = `<div class="order-stats">
-      <div class="order-stat"><span>Ingresos</span><strong>${admMoney(revenue)}</strong></div>
+      <div class="order-stat"><span>Ingresos (pagado)</span><strong>${admMoney(revenue)}</strong></div>
       <div class="order-stat"><span>Pedidos pagados</span><strong>${paidOrders.length}</strong></div>
+      <div class="order-stat"><span>Por cobrar</span><strong>${admMoney(pendingTotal)}</strong></div>
+      <div class="order-stat"><span>Devuelto</span><strong>${admMoney(returnedTotal)}</strong></div>
       <div class="order-stat"><span>Ticket promedio</span><strong>${admMoney(avg)}</strong></div>
       <div class="order-stat"><span>Unidades vendidas</span><strong>${units}</strong></div>
     </div>`;
