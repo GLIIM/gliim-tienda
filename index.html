@@ -657,6 +657,21 @@
   .co-form { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; }
   .co-form[hidden] { display: none; }
   .co-field { display: flex; flex-direction: column; gap: 5px; }
+  .pay-field { border: 0; padding: 0; margin: 0; }
+  .pay-field legend { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); margin-bottom: 6px; }
+  .pay-toggle { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pay-toggle label {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--border); border-radius: 999px; padding: 8px 12px;
+    font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .pay-toggle input { accent-color: var(--brand); }
+  .pay-toggle label:has(input:checked) { border-color: var(--fg); background: var(--fg); color: #fff; }
+  .abono-box {
+    border: 1px solid var(--brand); border-radius: 12px; padding: 12px;
+    background: rgba(255, 1, 73, .04); display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;
+  }
+  .abono-box[hidden] { display: none; }
   .co-field > span { font-size: 9.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--fg-muted); }
   .co-field > span em { font-style: normal; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--fg-subtle); }
   .co-check {
@@ -1091,6 +1106,14 @@
 .acc-order-date { font-size: 9.5px; color: var(--fg-muted); font-weight: 600; }
 .acc-order-badges { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0; }
 .acc-order .account-cart-info p { margin: 0 0 3px; }
+.acc-tabs { display:flex; gap:6px; margin: 4px 0 10px; }
+.acc-tab {
+  flex:1; border:1px solid var(--border); background:var(--surface); color:var(--fg-muted);
+  border-radius:10px; padding:10px 8px; font:inherit; font-size:10px; font-weight:800;
+  letter-spacing:.05em; text-transform:uppercase; cursor:pointer;
+}
+.acc-tab.active { background:var(--fg); color:#fff; border-color:var(--fg); }
+.acc-panel[hidden] { display:none !important; }
 .fin-table-wrap { overflow-x: auto; margin-top: 12px; }
 .fin-table { width: 100%; border-collapse: collapse; font-size: 11.5px; min-width: 560px; }
 .fin-table th, .fin-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
@@ -1908,6 +1931,22 @@
       <label class="co-field" id="co-agency-address-wrap" hidden><span>Dirección de la agencia donde recibirás</span>
         <input id="co-agency-address" type="text" placeholder="Dirección de la agencia" autocomplete="off" />
       </label>
+      <fieldset class="co-field pay-field">
+        <legend>Forma de pago</legend>
+        <div class="pay-toggle">
+          <label><input type="radio" name="pay-method" value="contado" checked /> <span>Contado</span></label>
+          <label><input type="radio" name="pay-method" value="abono" /> <span>Abono</span></label>
+        </div>
+      </fieldset>
+      <div class="abono-box" id="abono-box" hidden>
+        <p class="co-info">Abono: debes pagar una <strong>inicial de $5,00</strong>. Elige el plazo (cada plazo suma <strong>$1,50</strong> al pedido). Si no completas el pago en el plazo, <strong>la inicial no se devuelve</strong> y los productos vuelven a la tienda.</p>
+        <div class="pay-toggle">
+          <label><input type="radio" name="abono-days" value="3" checked /> <span>3 días (+$1,50)</span></label>
+          <label><input type="radio" name="abono-days" value="6" /> <span>6 días (+$1,50)</span></label>
+          <label><input type="radio" name="abono-days" value="9" /> <span>9 días (+$1,50)</span></label>
+        </div>
+        <p class="co-info" id="abono-summary"></p>
+      </div>
       <label class="co-field"><span>Nota para el pedido <em>opcional</em></span>
         <input id="co-note" type="text" placeholder="Ej: entregar el sábado" />
       </label>
@@ -2029,31 +2068,41 @@
     <div id="account-panel" hidden>
       <p class="account-hello">Hola, <strong id="acc-hello"></strong></p>
 
-      <div class="account-block">
-        <h3>Mi carrito</h3>
-        <p class="account-line" id="acc-cart-summary"></p>
-        <button class="cart-btn-ghost" id="acc-open-cart" type="button">Ver mi carrito</button>
+      <div class="acc-tabs" id="acc-tabs">
+        <button type="button" class="acc-tab active" data-acc-tab="pedidos">Mis pedidos</button>
+        <button type="button" class="acc-tab" data-acc-tab="carritos">Mis carritos</button>
       </div>
 
-      <div class="account-block">
-        <h3>Carritos guardados</h3>
-        <ul class="account-carts" id="acc-carts"></ul>
-        <p class="account-empty" id="acc-carts-empty">No tienes carritos guardados.</p>
-        <button class="cart-btn-ghost" id="acc-save-cart" type="button">Guardar carrito actual</button>
-      </div>
-
-      <div class="account-block">
-        <h3>Mis pedidos</h3>
-        <div class="acc-order-filters" id="acc-order-filters">
-          <button type="button" data-acc-filter="todos" aria-pressed="true">Todos</button>
-          <button type="button" data-acc-filter="porpagar" aria-pressed="false">Por pagar</button>
-          <button type="button" data-acc-filter="proceso" aria-pressed="false">En proceso</button>
-          <button type="button" data-acc-filter="recibidos" aria-pressed="false">Recibidos</button>
+      <div class="acc-panel" data-acc-panel="pedidos">
+        <div class="account-block">
+          <p class="account-line">Aquí ves tus pedidos y su estado. Cuando el pago esté completado, podrás confirmar que lo recibiste.</p>
+          <div class="acc-order-filters" id="acc-order-filters">
+            <button type="button" data-acc-filter="todos" aria-pressed="true">Todos</button>
+            <button type="button" data-acc-filter="porpagar" aria-pressed="false">Por pagar</button>
+            <button type="button" data-acc-filter="proceso" aria-pressed="false">En proceso</button>
+            <button type="button" data-acc-filter="recibidos" aria-pressed="false">Recibidos</button>
+          </div>
+          <ul class="account-carts" id="acc-orders"></ul>
+          <p class="account-empty" id="acc-orders-empty">No tienes pedidos todavía.</p>
+          <button class="cart-btn-ghost" id="acc-orders-clear" type="button">Limpiar pedidos terminados</button>
         </div>
-        <ul class="account-carts" id="acc-orders"></ul>
-        <p class="account-empty" id="acc-orders-empty">No tienes pedidos todavía.</p>
-        <button class="cart-btn-ghost" id="acc-orders-clear" type="button">Limpiar pedidos terminados</button>
       </div>
+
+      <div class="acc-panel" data-acc-panel="carritos" hidden>
+        <div class="account-block">
+          <h3>Mi carrito actual</h3>
+          <p class="account-line" id="acc-cart-summary"></p>
+          <button class="cart-btn-ghost" id="acc-open-cart" type="button">Ver mi carrito</button>
+        </div>
+        <div class="account-block">
+          <h3>Carritos guardados</h3>
+          <ul class="account-carts" id="acc-carts"></ul>
+          <p class="account-empty" id="acc-carts-empty">No tienes carritos guardados.</p>
+          <button class="cart-btn-ghost" id="acc-save-cart" type="button">Guardar carrito actual</button>
+        </div>
+      </div>
+
+      
 
       <div class="account-block">
         <h3>Cambiar contraseña</h3>
@@ -2645,9 +2694,19 @@
     return nextOrderNumber();
   }
 
+  // Reserva stock: un pedido pendiente reserva solo si está "retenido".
+  // Contado: se retiene al crearse (compat) / según stockHeld.
+  // Abono: reserva solo cuando el admin confirma la inicial (initialPaid).
+  function orderHoldsStock(o) {
+    if (!o || o.status !== "pending" || o.expired) return false;
+    if (o.payMethod === "abono") return !!o.initialPaid;
+    // contado / legacy: los pedidos antiguos sin campo stockHeld se consideran retenidos
+    if (o.stockHeld === false) return false;
+    return true;
+  }
   function reservedQty(productId, variantId) {
     return ORDERS
-      .filter((o) => o.status === "pending")
+      .filter((o) => orderHoldsStock(o))
       .reduce((sum, o) => sum + (o.items || [])
         .filter((i) => i.productId === productId && (!variantId || i.variantId === variantId))
         .reduce((x, i) => x + Number(i.qty || 0), 0), 0);
@@ -3044,24 +3103,34 @@
       if (o) {
         const received = o.shipping === "received";
         const paid = o.status === "paid";
+        const isAbono = o.payMethod === "abono";
+        const expired = !!o.expired;
         const ship = received ? "Recibido" : paid ? "Proceso de envío" : "En espera";
-        const pay = paid ? "Pagado" : o.status === "returned" ? "Devuelto" : "Pago pendiente";
+        const pay = paid ? "Pago completado" : expired ? "Abono vencido" : (isAbono && o.initialPaid ? "Inicial pagada" : "Pago pendiente");
+        const abonoLine = isAbono
+          ? `<p class="confirm-help"><strong>Abono:</strong> inicial ${usd(Number(o.initialAmount||5))} · ${Number(o.abonoDays||0)} días · vence ${o.dueAt ? new Date(o.dueAt).toLocaleString("es-VE") : ""}. Si no completas el pago en el plazo, la inicial no se devuelve y los productos vuelven al stock.</p>`
+          : "";
         sentEl.innerHTML = `
           <div class="confirm-block confirm-address">
             <h3>Pedido #${Number(o.number)}</h3>
             <p class="confirm-help">Estado: <strong>${ship}</strong> · ${pay}</p>
             <p class="confirm-help">Total: ${usd(o.total)}${o.bcv ? " · " + bsFmt(o.total * o.bcv) : ""}</p>
+            <p class="confirm-help">Forma de pago: <strong>${isAbono ? "Abono" : "Contado"}</strong></p>
+            ${abonoLine}
             <p class="confirm-help">Te enviaremos el método de pago por WhatsApp.</p>
           </div>
           <div class="confirm-block sent-block">
-            <h3>${received ? "¡Gracias!" : paid ? "Tu pedido está en proceso de envío" : "Pedido en espera de pago"}</h3>
+            <h3>${received ? "¡Gracias!" : paid ? "Tu pedido está en proceso de envío" : (isAbono ? "Pedido registrado (abono)" : "Pedido en espera de pago")}</h3>
             <p class="confirm-help">${received
               ? "Tu pedido quedó marcado como recibido."
               : paid
                 ? "Cuando lo tengas en tus manos, confírmalo aquí con el botón."
-                : "Cuando el pago se confirme, podrás confirmar la entrega."}</p>
+                : (isAbono
+                    ? "Paga la inicial de " + usd(Number(o.initialAmount||5)) + " para reservar tu pedido. Cuando el pago se complete, podrás confirmar la entrega."
+                    : "Cuando el pago se confirme, podrás confirmar la entrega.")}</p>
             ${paid && !received
-              ? `<button class="cart-btn-primary sent-btn" id="cart-sent-received" type="button">
+              ? `<div style="margin-bottom:8px"><span class="order-chip paid">Pago completado ✓</span></div>
+                 <button class="cart-btn-primary sent-btn" id="cart-sent-received" type="button">
                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                    Pedido recibido
                  </button>`
@@ -3080,6 +3149,7 @@
       }
     }
 
+    if (typeof updateAbonoBox === "function") updateAbonoBox();
     renderUndo();
   }
 
@@ -3218,6 +3288,94 @@
     renderCart();
   });
 
+  document.getElementById("cart-send").addEventListener("click", async () => {
+    const err = document.getElementById("cart-error");
+    err.hidden = true;
+    const items = cartItems();
+    if (!items.length) { err.textContent = "Tu carrito está vacío."; err.hidden = false; return; }
+    const c = clientData();
+    if (!c.name || !c.cedula || !c.phone || !c.location) {
+      err.textContent = "Completa tus datos antes de enviar."; err.hidden = false; cartStep = "data"; renderCart(); return;
+    }
+    const check = document.getElementById("confirm-address-check");
+    if (!check || !check.checked) { err.textContent = "Confirma que tu dirección es correcta."; err.hidden = false; return; }
+    const orderNumber = await nextOrderNumberAsync();
+    const isAbono = c.payMethod === "abono";
+    const abonoFee = isAbono ? 1.5 : 0;
+    const orderTotal = cartTotal() + abonoFee;
+    const initial = isAbono ? Math.min(5, orderTotal) : 0;
+    const abonoDays = isAbono ? (Number(c.abonoDays) || 3) : 0;
+    const dueAt = isAbono ? new Date(Date.now() + abonoDays * 24 * 60 * 60 * 1000).toISOString() : null;
+    const lines = items.map((it, idx) => (idx + 1) + ". " + it.line.name + (it.line.variantName ? " (" + it.line.variantName + ")" : "") + " x" + it.qty + " - " + usd(activeUnit(it.line) * it.qty)).join("\n");
+    const msg =
+      "*NUEVO PEDIDO #" + orderNumber + " - GLIIM*\n\n" +
+      "Recibe: " + c.name + (c.last ? " " + c.last : "") + "\n" +
+      "Cédula: " + c.cedula + "\n" +
+      (c.phone ? "Teléfono: " + c.phone + "\n" : "") +
+      "Dirección: " + c.location + "\n" +
+      "Entrega: " + deliveryText(c) + "\n" +
+      (c.note ? "Nota: " + c.note + "\n" : "") +
+      "\n*Productos:*\n" + lines + "\n\n" +
+      "*Total (" + (TIER_LABEL[priceTier] || priceTier).toLowerCase() + "): " + usd(cartTotal()) + "*" +
+      (isAbono ? "\nRecargo abono (" + abonoDays + " días): +$1,50" : "") +
+      (isAbono ? "\n*Total con abono: " + usd(orderTotal) + "*" : "") +
+      (bcvRate ? "\n" + bsFmt(orderTotal * bcvRate) + " · tasa " + bsFmt(bcvRate) + " por $" : "") +
+      "\n\n*Forma de pago: " + (isAbono ? "ABONO" : "CONTADO") + "*" +
+      (isAbono
+        ? "\nInicial obligatoria: " + usd(initial) + "\nPlazo: " + abonoDays + " días\nRestante: " + usd(Math.max(0, orderTotal - initial)) + "\nSi no se completa el pago en el plazo, la inicial no se devuelve y los productos vuelven al stock."
+        : "");
+    const buyer = accCurrent();
+    const order = {
+      id: "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      number: orderNumber,
+      createdAt: new Date().toISOString(),
+      status: "pending",
+      shipping: "pending",
+      tier: priceTier,
+      total: orderTotal,
+      productsTotal: cartTotal(),
+      abonoFee,
+      bcv: bcvRate,
+      customerId: buyer ? buyer.id : null,
+      items: items.map((it) => ({
+        productId: it.line.productId,
+        variantId: it.line.variantId || "",
+        code: it.line.code || "",
+        name: it.line.name,
+        variantName: it.line.variantName || "",
+        qty: it.qty,
+        unit: activeUnit(it.line)
+      })),
+      client: { ...c },
+      payMethod: isAbono ? "abono" : "contado",
+      abonoDays,
+      initialAmount: initial,
+      initialPaid: false,
+      initialPaidAt: null,
+      stockHeld: false,
+      dueAt,
+      expired: false,
+      paidAt: null,
+      returnedAt: null,
+      sentAt: null,
+      receivedAt: null
+    };
+    ORDERS.push(order);
+    saveOrders();
+    if (buyer) {
+      const key = "cartDraft_" + buyer.id;
+      localStorage.removeItem(key);
+    }
+    cart = [];
+    saveCart();
+    lastSentOrderId = order.id;
+    cartStep = "sent";
+    renderCart();
+    renderAllCategories();
+    if (!admPanel.hidden) { admRenderOrders(); admRenderFinance(); }
+    showToast("Pedido #" + orderNumber + " creado");
+    openWhatsApp("https://wa.me/584245765763?text=" + encodeURIComponent(msg));
+  });
   document.getElementById("cart-back").addEventListener("click", () => {
     cartStep = cartStep === "confirm" ? "data" : "cart";
     renderCart();
@@ -3282,6 +3440,23 @@
     el.addEventListener("change", () => { saveCheckout(); if (id === "co-delivery") syncDelivery(); });
   });
 
+  // Abono: mostrar opciones y resumen (inicial $5 + $1,50 por plazo).
+  function updateAbonoBox() {
+    const box = document.getElementById("abono-box");
+    if (!box) return;
+    const isAbono = (document.querySelector('input[name="pay-method"]:checked') || {}).value === "abono";
+    box.hidden = !isAbono;
+    if (!isAbono) return;
+    const days = (document.querySelector('input[name="abono-days"]:checked') || {}).value || "3";
+    const totalAbono = cartTotal() + 1.5;
+    const initial = Math.min(5, totalAbono);
+    document.getElementById("abono-summary").textContent =
+      "Inicial: " + usd(initial) + " · Total con abono: " + usd(totalAbono) +
+      " · Restante: " + usd(Math.max(0, totalAbono - initial)) + " en " + days + " días";
+  }
+  document.querySelectorAll('input[name="pay-method"], input[name="abono-days"]').forEach((r) =>
+    r.addEventListener("change", updateAbonoBox));
+
   function clientData() {
     return {
       name: document.getElementById("co-name").value.trim(),
@@ -3293,7 +3468,9 @@
       agency: document.getElementById("co-agency").value,
       agencyCode: document.getElementById("co-agency-code").value.trim(),
       agencyAddress: document.getElementById("co-agency-address").value.trim(),
-      note: document.getElementById("co-note").value.trim()
+      note: document.getElementById("co-note").value.trim(),
+      payMethod: (document.querySelector('input[name="pay-method"]:checked') || {}).value || "contado",
+      abonoDays: Number((document.querySelector('input[name="abono-days"]:checked') || {}).value || 0)
     };
   }
 
@@ -3310,6 +3487,25 @@
     const items = cartItems();
     const groups = cartGroups(items);
     const total = cartTotal();
+    const isAbono = c.payMethod === "abono";
+    const abonoDays = Number(c.abonoDays || 3);
+    const abonoFee = isAbono ? 1.5 : 0;
+    const orderTotal = total + abonoFee;
+    const initial = isAbono ? Math.min(5, orderTotal) : 0;
+    const payHtml = isAbono
+      ? `<div class="confirm-block">
+          <h3>Forma de pago: Abono</h3>
+          <div class="confirm-row"><span>Plazo</span><span>${abonoDays} días</span></div>
+          <div class="confirm-row"><span>Inicial obligatoria</span><span>${usd(initial)}</span></div>
+          <div class="confirm-row"><span>Recargo por abono</span><span>+$1,50</span></div>
+          <div class="confirm-row"><span>Total con abono</span><span>${usd(orderTotal)}</span></div>
+          <div class="confirm-row"><span>Restante por pagar</span><span>${usd(Math.max(0, orderTotal - initial))}</span></div>
+          <p class="confirm-help">Debes pagar la inicial de ${usd(initial)}. Si no completas el pago dentro de ${abonoDays} días, <strong>la inicial no se devuelve</strong> y los productos vuelven al stock.</p>
+        </div>`
+      : `<div class="confirm-block">
+          <h3>Forma de pago: Contado</h3>
+          <p class="confirm-help">Pago directo. Te enviaremos el método de pago por WhatsApp al confirmar el pedido.</p>
+        </div>`;
     document.getElementById("cart-confirm").innerHTML = `
       <div class="confirm-block confirm-address">
         <h3>Dirección de envío o entrega</h3>
@@ -3320,10 +3516,7 @@
         </label>
         <p class="confirm-help">Si no es correcta, vuelve a tus datos y cámbiala antes de enviar.</p>
       </div>
-      <div class="confirm-block">
-        <h3>Método de pago</h3>
-        <p class="confirm-help">En el siguiente paso te enviaremos el método de pago por WhatsApp, junto con los datos de tu pedido.</p>
-      </div>
+      ${payHtml}
       <div class="confirm-block">
         <h3>Cliente</h3>
         <div class="confirm-row"><span>Recibe</span><span>${escHtml(c.name + (c.last ? " " + c.last : ""))}</span></div>
@@ -3334,107 +3527,28 @@
         ${c.note ? `<div class="confirm-row"><span>Nota</span><span>${escHtml(c.note)}</span></div>` : ""}
       </div>
       <div class="confirm-block">
-        <h3>Pedido · ${TIER_LABEL[priceTier].toLowerCase()}</h3>
+        <h3>Resumen del pedido</h3>
         ${groups.map(([cat, list]) => `
-          <p class="confirm-group">${escHtml(cat)}</p>
-          ${list.map((it) => `<div class="confirm-item"><span>${escHtml(it.line.name)}${it.line.variantName ? " · " + escHtml(it.line.variantName) : ""} × ${it.qty}</span><span>${usd(activeUnit(it.line) * it.qty)}</span></div>`).join("")}
+          <p class="confirm-cat">${escHtml(cat)}</p>
+          ${list.map((it) => {
+            const name = it.line.name + (it.line.variantName ? " · " + it.line.variantName : "");
+            const u = activeUnit(it.line);
+            return `
+              <div class="confirm-row confirm-item">
+                <span>${escHtml(name)}${it.line.code ? ` <small class="cart-code">#${escHtml(it.line.code)}</small>` : ""} <small>×${it.qty}</small></span>
+                <span>${usd(u * it.qty)}</span>
+              </div>`;
+          }).join("")}
         `).join("")}
-      </div>
-      <div class="confirm-block">
-        <div class="confirm-row"><span>Total</span><span>${usd(total)}</span></div>
-        ${bcvRate ? `<div class="confirm-row"><span>En bolívares</span><span>${bsFmt(total * bcvRate)}</span></div>` : ""}
+        ${isAbono ? `<div class="confirm-row"><span>Recargo abono (${abonoDays} días)</span><span>+$1,50</span></div>` : ""}
+        <div class="confirm-row confirm-total"><span>Total</span><span>${usd(orderTotal)}${bcvRate ? " / " + bsFmt(orderTotal * bcvRate) : ""}</span></div>
       </div>`;
+    const check = document.getElementById("confirm-address-check");
+    const sendBtn = document.getElementById("cart-send");
+    const syncSend = () => { sendBtn.disabled = !check.checked; };
+    check.addEventListener("change", syncSend);
+    syncSend();
   }
-
-  document.getElementById("cart-send").addEventListener("click", async () => {
-    const items = cartItems();
-    if (!items.length) return;
-    if (!document.getElementById("confirm-address-check")?.checked) {
-      showToast("Confirma tu dirección de entrega");
-      return;
-    }
-    const c = clientData();
-    const total = cartTotal();
-    const groups = cartGroups(items);
-    const orderNumber = await nextOrderNumberAsync();
-
-    let n = 0;
-    const lines = groups.map(([cat, list]) =>
-      "*" + cat + "*\n" + list.map((it) => {
-        n += 1;
-        return n + ". " + it.line.name + (it.line.variantName ? " · " + it.line.variantName : "") + (it.line.code ? " (#" + it.line.code + ")" : "") + " × " + it.qty + " → " + usd(activeUnit(it.line) * it.qty);
-      }).join("\n")
-    ).join("\n");
-
-    const msg =
-      "*NUEVO PEDIDO #" + orderNumber + " - GLIIM*\n\n" +
-      "Recibe: " + c.name + (c.last ? " " + c.last : "") + "\n" +
-      "Cédula: " + c.cedula + "\n" +
-      (c.phone ? "Teléfono: " + c.phone + "\n" : "") +
-      "Dirección: " + c.location + "\n" +
-      "Entrega: " + deliveryText(c) + "\n" +
-      (c.note ? "Nota: " + c.note + "\n" : "") +
-      "\n*Productos:*\n" + lines + "\n\n" +
-      "*Total (" + TIER_LABEL[priceTier].toLowerCase() + "): " + usd(total) + "*" +
-      (bcvRate ? "\n" + bsFmt(total * bcvRate) + " · tasa " + bsFmt(bcvRate) + " por $" : "");
-
-    const buyer = accCurrent();
-    const order = {
-      id: "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      number: orderNumber,
-      createdAt: new Date().toISOString(),
-      status: "pending",     // pago: pending | paid | returned
-      shipping: "pending",   // entrega: pending | sent | received
-      tier: priceTier,
-      total,
-      bcv: bcvRate,
-      customerId: buyer ? buyer.id : null,
-      items: items.map((it) => ({
-        productId: it.line.productId,
-        variantId: it.line.variantId || "",
-        code: it.line.code || "",
-        name: it.line.name,
-        variantName: it.line.variantName || "",
-        qty: it.qty,
-        unit: activeUnit(it.line)
-      })),
-      client: { ...c },
-      paidAt: null,
-      returnedAt: null,
-      sentAt: null,
-      receivedAt: null
-    };
-    ORDERS.push(order);
-    saveOrders();
-
-    if (buyer) {
-      if (c.location && buyer.location !== c.location) buyer.location = c.location;
-      buyer.carts = buyer.carts || [];
-      buyer.carts.push({
-        id: "s" + Date.now().toString(36),
-        date: new Date().toISOString(),
-        label: "Pedido #" + orderNumber + " enviado",
-        items: cart.map((c) => ({ id: c.id, qty: c.qty }))
-      });
-      if (buyer.carts.length > 20) buyer.carts = buyer.carts.slice(-20);
-      accUpdate(buyer);
-      accRenderCarts();
-      accRenderOrders();
-    }
-
-    lastSentOrderId = order.id;
-    cartStep = "sent";
-    cart = [];
-    saveCart();
-    applyFilters();   // refresca "Disponibles" en la tienda
-    renderCart();
-    if (!admPanel.hidden) { admRenderOrders(); admRenderFinance(); }
-    showToast("Pedido #" + orderNumber + " creado");
-    // WhatsApp se abre AL FINAL: el pedido ya quedó guardado aunque el cliente salga.
-    openWhatsApp("https://wa.me/584245765763?text=" + encodeURIComponent(msg));
-  });
-
-  // En teléfono conviene abrir en la misma ventana (las apps no tienen pestañas).
   function openWhatsApp(url) {
     const isMobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
     if (isMobile) {
@@ -3744,559 +3858,147 @@
   }
 
   function admOrderChips(o) {
+    const expired = !!o.expired || (o.payMethod === "abono" && o.status === "pending" && !o.initialPaid && o.dueAt && Date.now() > new Date(o.dueAt).getTime());
     const pay = o.status === "paid"
-      ? '<span class="order-chip paid">Pago: confirmado</span>'
-      : o.status === "returned"
-        ? '<span class="order-chip returned">Pago: devuelto</span>'
-        : '<span class="order-chip pending">Pago: sin confirmar</span>';
+      ? '<span class="order-chip paid">Pago: completado</span>'
+      : expired
+        ? '<span class="order-chip returned">Abono: vencido</span>'
+        : (o.payMethod === "abono" && o.initialPaid)
+          ? '<span class="order-chip pending">Abono: inicial pagada</span>'
+          : o.status === "returned"
+            ? '<span class="order-chip returned">Pago: devuelto</span>'
+            : '<span class="order-chip pending">Pago: sin confirmar</span>';
     const ship = o.shipping === "received"
       ? '<span class="order-chip paid">Entrega: recibida</span>'
       : o.status === "paid"
         ? '<span class="order-chip pending">Entrega: en proceso</span>'
         : '<span class="order-chip neutral">Entrega: en espera</span>';
-    return pay + ship;
+    const kind = o.payMethod === "abono"
+      ? '<span class="order-chip neutral">Abono</span>'
+      : '<span class="order-chip neutral">Contado</span>';
+    return kind + pay + ship;
   }
-
+  function orderIsAbono(o){ return o && o.payMethod === "abono"; }
+  function abonoExpired(o){
+    if(!orderIsAbono(o) || o.status !== "pending" || o.expired) return !!(o && o.expired);
+    return !!(o.dueAt && Date.now() > new Date(o.dueAt).getTime() && !o.initialPaid);
+  }
   function admRenderOrders() {
     const el = adm("adm-orders");
     if (!el) return;
+    // marcar vencidos de abono (sin inicial) automáticamente
+    let changed = false;
+    ORDERS.forEach((o) => {
+      if (orderIsAbono(o) && o.status === "pending" && !o.initialPaid && !o.expired && o.dueAt && Date.now() > new Date(o.dueAt).getTime()) {
+        o.expired = true;
+        o.expiredAt = new Date().toISOString();
+        o.stockHeld = false;
+        changed = true;
+      }
+    });
+    if (changed) saveOrders();
     const paid = ORDERS.filter((o) => o.status === "paid");
-    const pending = ORDERS.filter((o) => o.status === "pending");
-    const returned = ORDERS.filter((o) => o.status === "returned");
+    const pending = ORDERS.filter((o) => o.status === "pending" && !o.expired);
+    const returned = ORDERS.filter((o) => o.status === "returned" || o.expired);
     const revenue = paid.reduce((s, o) => s + (Number(o.total) || 0), 0);
     adm("adm-order-stats").innerHTML = `
       <div class="order-stat"><span>Pedidos</span><strong>${ORDERS.length}</strong></div>
       <div class="order-stat"><span>Pendientes</span><strong>${pending.length}</strong></div>
       <div class="order-stat"><span>Pagados</span><strong>${paid.length}</strong></div>
-      <div class="order-stat"><span>Devueltos</span><strong>${returned.length}</strong></div>
+      <div class="order-stat"><span>Devueltos/vencidos</span><strong>${returned.length}</strong></div>
       <div class="order-stat"><span>Ganancias</span><strong>${usd(revenue)}</strong></div>`;
     adm("adm-orders-count").textContent = ORDERS.length + (ORDERS.length === 1 ? " pedido" : " pedidos");
     adm("adm-orders-empty").hidden = ORDERS.length > 0;
-    el.innerHTML = ORDERS.slice().sort((a, b) => b.number - a.number).map((o) => `
+    el.innerHTML = ORDERS.slice().sort((a, b) => b.number - a.number).map((o) => {
+      const isAbono = orderIsAbono(o);
+      const expired = !!o.expired || abonoExpired(o);
+      const payLabel = isAbono ? "Abono" : "Contado";
+      const due = (isAbono && o.dueAt) ? new Date(o.dueAt).toLocaleString("es-VE") : "";
+      return `
       <li class="adm-item order-item">
         <div class="adm-item-info">
           <p class="adm-item-name">Pedido #${Number(o.number)} ${admOrderChips(o)}</p>
+          <p class="adm-item-prices"><strong>${payLabel}</strong>${isAbono ? ` · ${Number(o.abonoDays||0)} días · inicial ${usd(Number(o.initialAmount||5))}${o.initialPaid ? " (pagada)" : " (pendiente)"}` : ""}</p>
+          ${isAbono ? `<p class="adm-item-prices">Vence: ${admEscape(due)}${expired ? " · <strong>VENCIDO</strong>" : ""}</p>` : ""}
           <p class="adm-item-prices">${new Date(o.createdAt).toLocaleString("es-VE")} · ${admEscape((o.client && o.client.name) || "")} ${admEscape((o.client && o.client.last) || "")}</p>
           <p class="adm-item-prices">${(o.items || []).map((i) => admEscape(i.name) + (i.variantName ? " " + admEscape(i.variantName) : "") + " ×" + i.qty).join(" · ").slice(0, 220)}</p>
-          <p class="adm-item-prices"><strong>${admMoney(o.total)}</strong>${o.bcv ? " · " + bsFmt((Number(o.total) || 0) * Number(o.bcv)) : ""}</p>
-          ${o.receivedAt ? `<p class="adm-item-prices">Recibido por el cliente: ${new Date(o.receivedAt).toLocaleString("es-VE")}</p>` : ""}
+          <p class="adm-item-prices"><strong>${admMoney(o.total)}</strong>${o.bcv ? " · " + bsFmt((Number(o.total) || 0) * Number(o.bcv)) : ""}${isAbono ? ` <span class="adm-item-prices">(incluye +$1,50 abono)</span>` : ""}</p>
+          ${o.receivedAt ? `<p class="adm-item-prices">Recibido por cliente: ${new Date(o.receivedAt).toLocaleString("es-VE")}</p>` : ""}
         </div>
         <div class="adm-item-actions">
-          ${o.status === "pending" ? `<button class="order-action paid" data-order-paid="${admEscape(o.id)}" title="Marcar pedido pagado" aria-label="Marcar pedido ${o.number} como pagado">Pagado</button>` : ""}
-          ${o.status !== "returned" ? `<button class="order-action return" data-order-return="${admEscape(o.id)}" title="Devolución de pedido" aria-label="Devolver pedido ${o.number}">Devolución</button>` : ""}
-          ${o.status === "returned" ? `<button class="order-action return" data-order-delete="${admEscape(o.id)}" title="Eliminar pedido" aria-label="Eliminar pedido ${o.number}">Eliminar</button>` : ""}
+          ${isAbono && o.status === "pending" && !o.initialPaid && !expired ? `<button class="order-action sent" data-order-initial="${admEscape(o.id)}" title="Confirmar pago de inicial" aria-label="Marcar inicial pagada pedido ${o.number}">Pagó la inicial</button>` : ""}
+          ${o.status === "pending" && !expired ? `<button class="order-action paid" data-order-paid="${admEscape(o.id)}" title="Marcar pago completado" aria-label="Marcar pedido ${o.number} como pago completado">Pago completado</button>` : ""}
+          ${o.status === "pending" && !expired ? `<button class="order-action return" data-order-return="${admEscape(o.id)}" title="Devolución / cancelar" aria-label="Devolver pedido ${o.number}">Devolución</button>` : ""}
+          ${(o.status === "returned" || expired) ? `<button class="order-action delete" data-order-delete="${admEscape(o.id)}" title="Eliminar pedido" aria-label="Eliminar pedido ${o.number}">Eliminar</button>` : ""}
         </div>
-      </li>`).join("");
+      </li>`;
+    }).join("");
   }
-
-  function admRenderFinance() {
-    const el = adm("adm-finance");
-    if (!el) return;
-    const months = financeByMonth();
-    let saved = {};
-    try { saved = JSON.parse(localStorage.getItem(FIN_KEY) || "{}"); } catch (e) {}
-    const keys = [...new Set([...Object.keys(saved), ...Object.keys(months)])].sort().reverse();
-    const paidOrders = ORDERS.filter((o) => o.status === "paid");
-    const revenue = paidOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const units = paidOrders.reduce((s, o) => s + (o.items || []).reduce((x, i) => x + Number(i.qty || 0), 0), 0);
-    const avg = paidOrders.length ? revenue / paidOrders.length : 0;
-    const pendingTotal = ORDERS.filter((o) => o.status === "pending").reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const returnedTotal = ORDERS.filter((o) => o.status === "returned").reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const cards = `<div class="order-stats">
-      <div class="order-stat"><span>Ingresos (pagado)</span><strong>${admMoney(revenue)}</strong></div>
-      <div class="order-stat"><span>Pedidos pagados</span><strong>${paidOrders.length}</strong></div>
-      <div class="order-stat"><span>Por cobrar</span><strong>${admMoney(pendingTotal)}</strong></div>
-      <div class="order-stat"><span>Devuelto</span><strong>${admMoney(returnedTotal)}</strong></div>
-      <div class="order-stat"><span>Ticket promedio</span><strong>${admMoney(avg)}</strong></div>
-      <div class="order-stat"><span>Unidades vendidas</span><strong>${units}</strong></div>
-    </div>`;
-    if (!keys.length) {
-      el.innerHTML = cards + '<p class="adm-hint">Aún no hay datos. Los pedidos pagados aparecerán aquí.</p>';
-      return;
-    }
-    const m = (k) => months[k] || saved[k] || {};
-    const total = keys.reduce((acc, k) => {
-      const x = m(k);
-      acc.orders += x.orders || 0; acc.paid += x.paid || 0;
-      acc.revenue += x.revenue || 0; acc.units += x.units || 0;
-      return acc;
-    }, { orders: 0, paid: 0, revenue: 0, units: 0 });
-    el.innerHTML = cards + `<div class="fin-table-wrap"><table class="fin-table">
-      <thead><tr><th>Mes</th><th>Pedidos</th><th>Pagados</th><th>Pend.</th><th>Dev.</th><th>Ingresos $</th><th>Ingresos Bs</th><th>Unidades</th></tr></thead>
-      <tbody>${keys.map((k) => { const x = m(k); return `<tr><td>${k}</td><td>${x.orders || 0}</td><td>${x.paid || 0}</td><td>${x.pending || 0}</td><td>${x.returned || 0}</td><td>${admMoney(x.revenue || 0)}</td><td>${x.revenueBs ? bsFmt(x.revenueBs) : "-"}</td><td>${x.units || 0}</td></tr>`; }).join("")}</tbody>
-      <tfoot><tr><th>Total</th><th>${total.orders}</th><th>${total.paid}</th><th></th><th></th><th>${admMoney(total.revenue)}</th><th></th><th>${total.units}</th></tr></tfoot>
-    </table></div>
-    <p class="adm-hint">Cada mes se guarda automáticamente. Puedes descargarlo en CSV.</p>`;
-  }
-
-  function admDownloadCsv(filename, rows) {
-    // Evita inyección de fórmulas al abrir el CSV en Excel/Sheets.
-    const cell = (c) => {
-      let s = String(c == null ? "" : c);
-      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
-      return '"' + s.replace(/"/g, '""') + '"';
-    };
-    const csv = rows.map((r) => r.map(cell).join(",")).join("\r\n");
-    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  }
-
-  function admShowView(name) {
-    document.querySelectorAll(".adm-view").forEach((v) => {
-      v.hidden = v.id !== "adm-view-" + name;
-    });
-    document.querySelectorAll(".adm-nav-btn").forEach((b) => {
-      if (b.dataset.view === name) b.setAttribute("aria-current", "page");
-      else b.removeAttribute("aria-current");
-    });
-    admPanel.scrollTop = 0;
-  }
-
-  function admOpen() {
-    ORDERS = loadOrders(); // otra pestaña o dispositivo pudo crear pedidos
-    admPanel.hidden = false;
-    document.body.classList.add("admin-open");
-    admPanel.scrollTop = 0;
-    const cur = typeof firebase !== "undefined" && firebase.auth ? firebase.auth().currentUser : null;
-    const secure = cur && cur.email === ADMIN_FB_EMAIL;
-    if (localStorage.getItem(ADMIN_SESSION) === "1" && secure) {
-      admEnter();
-    } else {
-      admShowLogin();
-    }
-  }
-
-  function admClose() {
-    admPanel.hidden = true;
-    document.body.classList.remove("admin-open");
-  }
-
-  adm("adm-close").addEventListener("click", admClose);
-  adm("adm-logout").addEventListener("click", () => admLogout());
-  document.querySelectorAll(".adm-nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (btn.dataset.view === "form") admResetForm();
-      if (btn.dataset.view === "home") admFillHome();
-      if (btn.dataset.view === "orders" || btn.dataset.view === "finance") {
-        ORDERS = loadOrders();
-        admRenderOrders();
-        admRenderFinance();
-      }
-      admShowView(btn.dataset.view);
-    });
-  });
-  adm("adm-back").addEventListener("click", () => { admResetForm(); admShowView("products"); });
-  adm("adm-search").addEventListener("input", admRenderList);
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
-    if (!document.getElementById("zoom-overlay").hidden) { zoomClose(); return; }
-    if (!admPanel.hidden) admClose();
-  });
-
-  function admFillCategories(selected) {
-    const sel = adm("adm-category");
-    sel.innerHTML = "";
-    CATEGORIES.forEach((c) => {
-      const opt = document.createElement("option");
-      opt.value = c;
-      opt.textContent = c;
-      sel.appendChild(opt);
-    });
-    if (selected && CATEGORIES.includes(selected)) sel.value = selected;
-  }
-  admFillCategories();
-
-  adm("adm-material-group").addEventListener("click", (e) => {
-    const btn = e.target.closest("button[data-material]");
-    if (!btn) return;
-    admMaterial = btn.dataset.material;
-    adm("adm-material-group").querySelectorAll("button").forEach((b) =>
-      b.setAttribute("aria-checked", b === btn ? "true" : "false"));
-  });
-
-  adm("adm-stock-group").addEventListener("click", (e) => {
-    const btn = e.target.closest("button[data-stock]");
-    if (!btn) return;
-    admSoldOut = btn.dataset.stock === "soldout";
-    adm("adm-stock-group").querySelectorAll("button").forEach((b) =>
-      b.setAttribute("aria-checked", b === btn ? "true" : "false"));
-  });
-
-  /* ------------------ Modelos del producto ------------------ */
-  function admUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
-
-  function admNextCode(list) {
-    let max = 442;
-    (list || []).forEach((p) => {
-      const n = parseInt(String(p.code || "").replace(/[^0-9]/g, ""), 10);
-      if (!isNaN(n) && n > max) max = n;
-    });
-    return String(max + 1);
-  }
-
-  function admRenderVariants() {
-    adm("adm-variants").innerHTML = admVariants.map((v, i) => `
-      <div class="adm-variant" data-variant="${esc(v.id)}">
-        <label class="adm-variant-photo" title="Foto del modelo">
-          ${v.img
-            ? `<img src="${esc(v.img)}" alt="" />`
-            : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg>`}
-          <input type="file" accept="image/*" data-vfile="${esc(v.id)}" hidden />
-        </label>
-        <div class="adm-variant-body">
-          <div class="adm-variant-top">
-            <input type="text" placeholder="Modelo ${i + 1} · nombre" value="${admEscape(v.name)}" maxlength="80" data-vfield="name" />
-            <button class="adm-variant-remove" type="button" data-vremove="${esc(v.id)}" aria-label="Eliminar modelo">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            </button>
-          </div>
-          <div class="adm-variant-prices">
-            <input type="text" inputmode="decimal" placeholder="Detal (hereda)" maxlength="12" value="${admEscape(v.price)}" data-vfield="price" aria-label="Precio al detal del modelo" />
-            <input type="text" inputmode="decimal" placeholder="Mayor (hereda)" maxlength="12" value="${admEscape(v.mayor)}" data-vfield="mayor" aria-label="Precio al mayor del modelo" />
-            <input type="text" inputmode="decimal" placeholder="Gran mayor" maxlength="12" value="${admEscape(v.granMayor)}" data-vfield="granMayor" aria-label="Precio al gran mayor del modelo" />
-          </div>
-          <div class="adm-variant-meta">
-            <label class="adm-variant-soldout">
-              <input type="checkbox" data-vfield="soldOut" ${v.soldOut ? "checked" : ""} />
-              Agotado
-            </label>
-            <label class="adm-variant-stock">
-              Cantidad
-              <input type="number" inputmode="numeric" min="0" step="1" placeholder="Hereda" value="${admEscape(v.stock)}" data-vfield="stock" aria-label="Cantidad en inventario del modelo" />
-            </label>
-          </div>
-          <span class="adm-variant-code">${v.code ? "#" + admEscape(v.code) : "código automático"}</span>
-        </div>
-      </div>`).join("");
-  }
-
-  adm("adm-add-variant").addEventListener("click", () => {
-    admVariants.push({ id: admUid(), name: "", img: "", price: "", mayor: "", granMayor: "", stock: "", soldOut: false });
-    admRenderVariants();
-  });
-
-  adm("adm-variants").addEventListener("input", (e) => {
-    const row = e.target.closest("[data-variant]");
-    const field = e.target.dataset.vfield;
-    if (!row || !field) return;
-    const v = admVariants.find((x) => x.id === row.dataset.variant);
-    if (!v) return;
-    v[field] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
-  });
-
-  adm("adm-variants").addEventListener("change", async (e) => {
-    const input = e.target.closest("[data-vfile]");
-    if (!input) return;
-    const file = input.files[0];
-    if (!file) return;
-    const v = admVariants.find((x) => x.id === input.dataset.vfile);
-    if (!v) return;
-    openImgEditor(file, "variant", input.dataset.vfile);
-    input.value = "";
-  });
-
-  adm("adm-variants").addEventListener("click", (e) => {
-    const rm = e.target.closest("[data-vremove]");
-    if (!rm) return;
-    admVariants = admVariants.filter((v) => v.id !== rm.dataset.vremove);
-    admRenderVariants();
-  });
-
-  adm("adm-photo-input").addEventListener("change", (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    openImgEditor(file, "product");
-    e.target.value = "";
-  });
-
-  adm("adm-photo-clear").addEventListener("click", () => admShowPhoto(""));
-
-  adm("adm-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const name = adm("adm-name").value.trim();
-    const price = admParsePrice(adm("adm-price").value);
-    const mayor = admParsePrice(adm("adm-mayor").value);
-    const granMayor = admParsePrice(adm("adm-gran").value) || null;
-    const stockRaw = adm("adm-stock").value.trim();
-    const stock = stockRaw === "" ? null : Math.max(0, parseInt(stockRaw, 10) || 0);
-
-    if (!name) return admShowError("Escribe el nombre del producto.");
-    if (price <= 0 || mayor <= 0) return admShowError("Coloca el precio al detal y el precio al mayor.");
-    if (granMayor !== null && granMayor > mayor) return admShowError("El precio al gran mayor no puede ser mayor que el de al mayor.");
-
-    let code = adm("adm-code").value.trim().replace(/[^0-9A-Za-z-]/g, "");
-    const others = admProducts.filter((p) => p.id !== admEditingId);
-    if (!code) code = admNextCode(others);
-    if (others.some((p) => String(p.code || "") === code)) {
-      return admShowError("El código #" + code + " ya está en uso por otro producto.");
-    }
-
-    const usedVariantCodes = new Set(admVariants.map((v) => v.code).filter(Boolean));
-    let seq = 1;
-    const nextVariantCode = () => {
-      while (usedVariantCodes.has(code + "-" + seq)) seq += 1;
-      const c = code + "-" + seq;
-      usedVariantCodes.add(c);
-      return c;
-    };
-
-    const variants = admVariants
-      .filter((v) => (v.name || "").trim() || v.img || String(v.price || "").trim() || String(v.mayor || "").trim() || String(v.granMayor || "").trim())
-      .map((v, i) => ({
-        id: v.id,
-        code: v.code || nextVariantCode(),
-        name: (v.name || "").trim() || "Modelo " + (i + 1),
-        img: v.img || "",
-        price: String(v.price || "").trim() ? admParsePrice(v.price) : null,
-        mayor: String(v.mayor || "").trim() ? admParsePrice(v.mayor) : null,
-        granMayor: String(v.granMayor || "").trim() ? admParsePrice(v.granMayor) : null,
-        stock: String(v.stock ?? "").trim() !== "" ? Math.max(0, parseInt(v.stock, 10) || 0) : null,
-        soldOut: !!v.soldOut
-      }));
-
-    const badVariant = variants.find((v) => {
-      const effMayor = v.mayor != null ? v.mayor : mayor;
-      return v.granMayor != null && v.granMayor > effMayor;
-    });
-    if (badVariant) return admShowError("En el modelo \"" + badVariant.name + "\", el precio al gran mayor no puede ser mayor que el de al mayor.");
-
-    const product = {
-      id: admEditingId || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7)),
-      code,
-      name,
-      desc: adm("adm-desc").value.trim().slice(0, 300),
-      price,
-      mayor,
-      granMayor,
-      stock,
-      material: admMaterial,
-      soldOut: admSoldOut,
-      variants,
-      category: adm("adm-category").value,
-      img: admPhotoData,
-      updatedAt: Date.now()
-    };
-
-    if (admEditingId) {
-      admProducts = admProducts.map((p) => (p.id === admEditingId ? product : p));
-    } else {
-      admProducts.unshift(product);
-    }
-
-    if (!admSave()) return;
-    admResetForm();
-    admRenderList();
-    admRefreshShop();
-    admShowView("products");
-  });
-
-  adm("adm-cancel").addEventListener("click", () => { admResetForm(); admShowView("products"); });
-
-  function admStartEdit(id) {
-    const p = admProducts.find((x) => x.id === id);
-    if (!p) return;
-    admEditingId = id;
-    adm("adm-name").value = p.name;
-    adm("adm-desc").value = p.desc || "";
-    adm("adm-code").value = p.code || "";
-    adm("adm-price").value = String(p.price).replace(".", ",");
-    adm("adm-mayor").value = String(p.mayor).replace(".", ",");
-    adm("adm-gran").value = p.granMayor != null ? String(p.granMayor).replace(".", ",") : "";
-    adm("adm-stock").value = p.stock == null ? "" : String(p.stock);
-    admFillCategories(p.category);
-    admMaterial = p.material || "acero";
-    adm("adm-material-group").querySelectorAll("button").forEach((b) =>
-      b.setAttribute("aria-checked", b.dataset.material === admMaterial ? "true" : "false"));
-    admSoldOut = !!p.soldOut;
-    adm("adm-stock-group").querySelectorAll("button").forEach((b) =>
-      b.setAttribute("aria-checked", b.dataset.stock === (admSoldOut ? "soldout" : "available") ? "true" : "false"));
-    admVariants = (p.variants || []).map((v) => ({
-      id: v.id || admUid(),
-      code: v.code || "",
-      name: v.name || "",
-      img: v.img || "",
-      price: v.price != null ? String(v.price).replace(".", ",") : "",
-      mayor: v.mayor != null ? String(v.mayor).replace(".", ",") : "",
-      granMayor: v.granMayor != null ? String(v.granMayor).replace(".", ",") : "",
-      stock: v.stock != null ? String(v.stock) : "",
-      soldOut: !!v.soldOut
-    }));
-    admRenderVariants();
-    admShowPhoto(p.img || "");
-    adm("adm-form-title").textContent = "Editar producto";
-    adm("adm-save").textContent = "Actualizar producto";
-    adm("adm-cancel").hidden = false;
-    adm("adm-error").hidden = true;
-    adm("adm-form-card").scrollIntoView({ behavior: "smooth", block: "start" });
-    admShowView("form");
-  }
-
-  function admDelete(id) {
-    const p = admProducts.find((x) => x.id === id);
-    if (!p) return;
-    if (!confirm('¿Eliminar "' + p.name + '"?')) return;
-    admProducts = admProducts.filter((x) => x.id !== id);
-    admSave();
-    if (admEditingId === id) admResetForm();
-    admRenderList();
-    admRefreshShop();
-  }
-
-  adm("adm-list").addEventListener("click", (e) => {
-    const stock = e.target.closest("[data-adm-stock]");
-    if (stock) return admToggleStock(stock.dataset.admStock);
-    const edit = e.target.closest("[data-adm-edit]");
-    if (edit) return admStartEdit(edit.dataset.admEdit);
-    const del = e.target.closest("[data-adm-delete]");
-    if (del) return admDelete(del.dataset.admDelete);
-  });
-
-  function admToggleStock(id) {
-    const p = admProducts.find((x) => x.id === id);
-    if (!p) return;
-    p.soldOut = !p.soldOut;
-    admSave();
-    admRenderList();
-    admRefreshShop();
-  }
-
-  /* ------------------ Tasa BCV ------------------ */
-  const BCV_DATE_KEY = "gliim_bcv_date_v1";
-
-  function admRenderBcv() {
-    const rate = localStorage.getItem(BCV_KEY) || "";
-    const date = localStorage.getItem(BCV_DATE_KEY) || "";
-    adm("adm-bcv").value = rate;
-    adm("adm-bcv-status").textContent = rate
-      ? "Tasa actual: Bs " + rate + " por $" + (date ? " · actualizada el " + date : "")
-      : "Aún no has colocado una tasa.";
-  }
-
-  adm("adm-save-bcv").addEventListener("click", () => {
-    const value = adm("adm-bcv").value.trim().replace(",", ".");
-    if (value && (isNaN(parseFloat(value)) || parseFloat(value) <= 0)) {
-      alert("Escribe una tasa válida, por ejemplo: 120,50");
-      return;
-    }
-    if (value) {
-      localStorage.setItem(BCV_KEY, value);
-      localStorage.setItem(BCV_DATE_KEY, new Date().toLocaleString("es-VE", {
-        day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
-      }));
-    } else {
-      localStorage.removeItem(BCV_KEY);
-      localStorage.removeItem(BCV_DATE_KEY);
-    }
-    admRenderBcv();
-    admRefreshShop();
-  });
-
-  /* ------------------ Categorías ------------------ */
-  function admRenderCats() {
-    const ul = adm("adm-cats");
-    ul.innerHTML = "";
-    CATEGORIES.forEach((cat) => {
-      const li = document.createElement("li");
-      li.innerHTML = `<span>${admEscape(cat)}</span>
-        <button type="button" data-cat-del="${admEscape(cat)}" aria-label="Eliminar categoría ${admEscape(cat)}">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>`;
-      ul.appendChild(li);
-    });
-  }
-
-  function admSaveCategories() {
-    localStorage.setItem(CATS_KEY, JSON.stringify(CATEGORIES));
-  }
-
-  function admAfterCategoriesChange() {
-    admSaveCategories();
-    admRenderCats();
-    admFillCategories(adm("adm-category").value);
-    renderAllCategories();
-    applyFilters();
-  }
-
-  adm("adm-add-cat").addEventListener("click", () => {
-    const input = adm("adm-new-cat");
-    const value = input.value.trim();
-    if (!value) return input.focus();
-    if (CATEGORIES.some(c => c.toLowerCase() === value.toLowerCase())) {
-      alert("Esa categoría ya existe.");
-      return;
-    }
-    CATEGORIES.push(value.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60));
-    input.value = "";
-    admAfterCategoriesChange();
-  });
-
-  adm("adm-new-cat").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); adm("adm-add-cat").click(); }
-  });
-
-  adm("adm-cats").addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-cat-del]");
-    if (!btn) return;
-    if (CATEGORIES.length <= 1) { alert("Debe quedar al menos una categoría."); return; }
-    CATEGORIES = CATEGORIES.filter(c => c !== btn.dataset.catDel);
-    admAfterCategoriesChange();
-  });
-
   adm("adm-orders").addEventListener("click", (e) => {
+    const initialBtn = e.target.closest("[data-order-initial]");
+    if (initialBtn) {
+      const o = ORDERS.find((x) => x.id === initialBtn.dataset.orderInitial);
+      if (!o || o.status !== "pending" || o.initialPaid) return;
+      if (!confirm("¿Confirmar que el cliente pagó la inicial de " + usd(Number(o.initialAmount || 5)) + " del pedido #" + o.number + "? Esto reservará el stock.")) return;
+      o.initialPaid = true;
+      o.initialPaidAt = new Date().toISOString();
+      o.stockHeld = true;
+      o.expired = false;
+      saveOrders();
+      admRenderOrders();
+      admRenderFinance();
+      renderAllCategories();
+      showToast("Inicial confirmada para pedido #" + o.number);
+      return;
+    }
     const paidBtn = e.target.closest("[data-order-paid]");
     if (paidBtn) {
       const o = ORDERS.find((x) => x.id === paidBtn.dataset.orderPaid);
       if (!o || o.status !== "pending") return;
-      if (!confirm("¿Marcar el pedido #" + o.number + " como pagado? Se descontará del inventario.")) return;
+      if (!confirm("¿Marcar el pedido #" + o.number + " como PAGO COMPLETADO? Se descontará del inventario y pasará a proceso de envío.")) return;
       (o.items || []).forEach((i) => adjustStock(i, -i.qty));
       o.status = "paid";
+      o.stockHeld = false;
       o.paidAt = new Date().toISOString();
       saveOrders();
-      admRefreshShop();
       admRenderOrders();
       admRenderFinance();
-      showToast("Pedido #" + o.number + " pagado");
+      renderAllCategories();
+      showToast("Pedido #" + o.number + " marcado como pago completado");
       return;
     }
     const retBtn = e.target.closest("[data-order-return]");
     if (retBtn) {
       const o = ORDERS.find((x) => x.id === retBtn.dataset.orderReturn);
-      if (!o || o.status === "returned") return;
-      if (!confirm("¿Devolver el pedido #" + o.number + "? El inventario se liberará.")) return;
-      if (o.status === "paid") (o.items || []).forEach((i) => adjustStock(i, i.qty));
+      if (!o || o.status !== "pending") return;
+      if (!confirm("¿Marcar devolución/cancelación del pedido #" + o.number + "? El stock reservado se liberará.")) return;
       o.status = "returned";
+      o.stockHeld = false;
       o.returnedAt = new Date().toISOString();
       saveOrders();
-      admRefreshShop();
       admRenderOrders();
       admRenderFinance();
-      showToast("Pedido #" + o.number + " devuelto");
+      renderAllCategories();
+      showToast("Pedido #" + o.number + " marcado como devolución");
       return;
     }
     const delBtn = e.target.closest("[data-order-delete]");
     if (delBtn) {
       const o = ORDERS.find((x) => x.id === delBtn.dataset.orderDelete);
       if (!o) return;
-      if (!confirm("¿Eliminar el pedido #" + o.number + " del sistema?")) return;
-      ORDERS = ORDERS.filter((x) => x.id !== o.id);
-      remoteOrders.delete(o.id);
-      try { localStorage.setItem(ORDERS_KEY, JSON.stringify(ORDERS)); } catch (e) {}
-      saveFinanceSnapshot();
-      if (FB_DB && firebase.auth().currentUser) {
-        FB_DB.collection(ORDERS_COL).doc(o.id).delete().catch(() => {});
+      if (o.status !== "returned" && !o.expired) {
+        showToast("Solo se pueden eliminar pedidos devueltos o vencidos");
+        return;
       }
+      if (!confirm("¿Eliminar definitivamente el pedido #" + o.number + "?")) return;
+      ORDERS = ORDERS.filter((x) => x.id !== o.id);
+      saveOrders();
       admRenderOrders();
       admRenderFinance();
       showToast("Pedido #" + o.number + " eliminado");
+      return;
     }
   });
-
   adm("adm-finance-download").addEventListener("click", () => {
     const months = financeByMonth();
     const rows = [["Mes", "Pedidos", "Pagados", "Pendientes", "Devueltos", "Ingresos USD", "Ingresos Bs", "Unidades"]];
@@ -5063,9 +4765,15 @@
             (o.client && normPhone(o.client.phone || "") && normPhone(o.client.phone || "") === normPhone(customer.whatsapp))))
           .sort((a, b) => b.number - a.number)
       : [];
+    // auto-marcar vencidos de abono (solo visual/local; admin también lo marca)
+    orders.forEach((o) => {
+      if (o.payMethod === "abono" && o.status === "pending" && !o.initialPaid && !o.expired && o.dueAt && Date.now() > new Date(o.dueAt).getTime()) {
+        o.expired = true; o.expiredAt = new Date().toISOString(); o.stockHeld = false;
+      }
+    });
     const counts = {
       todos: orders.length,
-      porpagar: orders.filter((o) => o.status === "pending").length,
+      porpagar: orders.filter((o) => o.status === "pending" && !o.expired).length,
       proceso: orders.filter((o) => o.status === "paid" && o.shipping !== "received").length,
       recibidos: orders.filter((o) => o.shipping === "received").length
     };
@@ -5076,7 +4784,7 @@
       b.textContent = labels[f] + (counts[f] ? " (" + counts[f] + ")" : "");
     });
     const list = orders.filter((o) => {
-      if (accOrderFilter === "porpagar") return o.status === "pending";
+      if (accOrderFilter === "porpagar") return o.status === "pending" && !o.expired;
       if (accOrderFilter === "proceso") return o.status === "paid" && o.shipping !== "received";
       if (accOrderFilter === "recibidos") return o.shipping === "received";
       return true;
@@ -5089,28 +4797,42 @@
       li.className = "account-cart acc-order";
       const received = o.shipping === "received";
       const paid = o.status === "paid";
-      const cancelable = o.status === "pending" && o.shipping === "pending";
+      const isAbono = o.payMethod === "abono";
+      const expired = !!o.expired || (isAbono && o.status === "pending" && !o.initialPaid && o.dueAt && Date.now() > new Date(o.dueAt).getTime());
+      const cancelable = o.status === "pending" && !expired && !o.initialPaid;
       const payChip = paid
-        ? '<span class="order-chip paid">Pago: confirmado</span>'
-        : o.status === "returned"
-          ? '<span class="order-chip returned">Pago: devuelto</span>'
-          : '<span class="order-chip pending">Pago: sin confirmar</span>';
+        ? '<span class="order-chip paid">Pago: completado</span>'
+        : expired
+          ? '<span class="order-chip returned">Abono vencido</span>'
+          : (isAbono && o.initialPaid)
+            ? '<span class="order-chip pending">Inicial pagada</span>'
+            : o.status === "returned"
+              ? '<span class="order-chip returned">Pago: devuelto</span>'
+              : '<span class="order-chip pending">Pago: pendiente</span>';
       const shipChip = received
         ? '<span class="order-chip paid">Entrega: recibida</span>'
         : paid
           ? '<span class="order-chip pending">Entrega: en proceso</span>'
           : '<span class="order-chip neutral">Entrega: en espera</span>';
+      const kindChip = isAbono ? '<span class="order-chip neutral">Abono</span>' : '<span class="order-chip neutral">Contado</span>';
+      const due = (isAbono && o.dueAt) ? new Date(o.dueAt).toLocaleString("es-VE") : "";
       li.innerHTML = `
         <div class="account-cart-info">
           <div class="acc-order-head">
             <p><strong>Pedido #${Number(o.number)}</strong></p>
             <span class="acc-order-date">${new Date(o.createdAt).toLocaleDateString("es-VE")}</span>
           </div>
-          <div class="acc-order-badges">${payChip}${shipChip}</div>
+          <div class="acc-order-badges">${kindChip}${payChip}${shipChip}</div>
           <p class="account-line">${escHtml((o.items || []).map((i) => i.name + " ×" + i.qty).join(", ").slice(0, 140))}</p>
-          <p class="account-line">${usd(o.total)}${o.bcv ? " · " + bsFmt(o.total * o.bcv) : ""}</p>
-          ${paid && !received ? `<p class="account-line">Cuando lo tengas en tus manos, confírmalo:</p>` : ""}
+          <p class="account-line"><strong>${usd(o.total)}</strong>${o.bcv ? " · " + bsFmt(o.total * o.bcv) : ""}</p>
+          ${isAbono ? `<p class="account-line">Abono: inicial ${usd(Number(o.initialAmount||5))} · plazo ${Number(o.abonoDays||0)} días${due ? " · vence " + escHtml(due) : ""}</p>` : ""}
+          ${isAbono && !o.initialPaid && !expired && !paid ? `<p class="account-line">Debes pagar la inicial de ${usd(Number(o.initialAmount||5))} para reservar tu pedido.</p>` : ""}
+          ${isAbono && o.initialPaid && !paid ? `<p class="account-line">Inicial confirmada. Falta completar el pago para enviar tu pedido.</p>` : ""}
+          ${expired ? `<p class="account-line"><strong>Plazo vencido:</strong> la inicial no se devuelve y los productos volvieron al stock.</p>` : ""}
+          ${paid && !received ? `<p class="account-line">Pago completado confirmado. Cuando lo tengas en tus manos, marca que lo recibiste:</p>` : ""}
+          ${received ? `<p class="account-line">Pedido recibido. Gracias por tu compra.</p>` : ""}
           <div class="account-order-actions">
+            ${paid && !received ? `<span class="order-chip paid" style="align-self:center">Pago completado ✓</span>` : ""}
             ${paid && !received
               ? `<button class="cart-btn-primary acc-received" type="button" data-acc-received="${escHtml(o.id)}">
                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
@@ -5126,38 +4848,12 @@
       ul.appendChild(li);
     });
   }
-
-  function accRenderCarts() {
-    const customer = accCurrent();
-    const ul = document.getElementById("acc-carts");
-    ul.innerHTML = "";
-    const saved = customer && Array.isArray(customer.carts) ? customer.carts : [];
-    document.getElementById("acc-carts-empty").hidden = saved.length > 0;
-    saved.slice().reverse().forEach((entry) => {
-      const lines = entry.items.map((i) => ({ ...i, line: resolveLine(i.id) })).filter((i) => i.line);
-      const total = lines.reduce((s, i) => s + activeUnit(i.line) * i.qty, 0);
-      const li = document.createElement("li");
-      li.className = "account-cart";
-      li.innerHTML = `
-        <div class="account-cart-info">
-          <p>${escHtml(entry.label || "Carrito")} · ${lines.length} artículo${lines.length === 1 ? "" : "s"}</p>
-          <span>${new Date(entry.date).toLocaleDateString("es-VE")} · ${usd(total)}</span>
-        </div>
-        <button type="button" data-acc-use="${esc(entry.id)}" aria-label="Usar este carrito">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-        </button>
-        <button type="button" data-acc-del="${esc(entry.id)}" aria-label="Eliminar este carrito">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-        </button>`;
-      ul.appendChild(li);
-    });
-  }
-
   function accRender() {
     const customer = accCurrent();
     document.getElementById("account-activate").hidden = !pendingActivation;
     document.getElementById("account-auth").hidden = !!customer || !!pendingActivation;
     document.getElementById("account-panel").hidden = !customer;
+    if (customer && typeof accShowTab === "function") { try { accShowTab(accOrderFilter ? "pedidos" : "pedidos"); } catch {} }
     document.querySelectorAll("[data-account-label]").forEach((el) =>
       (el.textContent = customer ? customer.name : "Iniciar sesión"));
     document.getElementById("account-sub").textContent = customer
@@ -5583,6 +5279,16 @@
   document.getElementById("acc-open-cart").addEventListener("click", () => {
     accClose();
     openCart();
+  });
+
+  function accShowTab(name) {
+    document.querySelectorAll("[data-acc-tab]").forEach((b) => b.classList.toggle("active", b.dataset.accTab === name));
+    document.querySelectorAll("[data-acc-panel]").forEach((p) => { p.hidden = p.dataset.accPanel !== name; });
+  }
+  document.getElementById("acc-tabs").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-acc-tab]");
+    if (!b) return;
+    accShowTab(b.dataset.accTab);
   });
 
   document.getElementById("acc-order-filters").addEventListener("click", (e) => {
