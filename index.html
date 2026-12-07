@@ -1036,6 +1036,10 @@
   .adm-variant-prices { grid-template-columns: 1fr 1fr; }
   .order-stats { grid-template-columns: repeat(2, 1fr); }
   .fin-table { min-width: 520px; }
+  /* Pedidos: la información y las acciones se apilan para que los botones se vean */
+  .order-item { flex-direction: column; align-items: stretch; }
+  .order-item .adm-item-actions { display: flex; }
+  .order-item .order-action { flex: 1 1 auto; justify-content: center; min-height: 36px; }
 }
 .account-order-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .fin-table-wrap { overflow-x: auto; margin-top: 12px; }
@@ -1638,7 +1642,7 @@
             <h2 class="adm-title">Pedidos</h2>
             <span class="adm-count" id="adm-orders-count">0 pedidos</span>
           </div>
-          <p class="adm-hint">Al marcar un pedido como <strong>pagado</strong> se descuenta del inventario. Con <strong>devolución</strong> el inventario regresa.</p>
+          <p class="adm-hint"><strong>Enviado</strong> = el pedido salió. <strong>Pagado</strong> = el cliente pagó, se descuenta del inventario. <strong>Devolución</strong> = no pagó, el inventario regresa.</p>
           <div class="order-stats" id="adm-order-stats"></div>
           <ul class="adm-list" id="adm-orders"></ul>
           <p class="adm-empty" id="adm-orders-empty">Aún no hay pedidos.</p>
@@ -3479,6 +3483,7 @@
           ${o.shipping === "pending" && o.status !== "returned" ? `<button class="order-action sent" data-order-sent="${admEscape(o.id)}" title="Marcar como enviado" aria-label="Marcar pedido ${o.number} como enviado">Enviado</button>` : ""}
           ${o.status === "pending" ? `<button class="order-action paid" data-order-paid="${admEscape(o.id)}" title="Marcar pedido pagado" aria-label="Marcar pedido ${o.number} como pagado">Pagado</button>` : ""}
           ${o.status !== "returned" ? `<button class="order-action return" data-order-return="${admEscape(o.id)}" title="Devolución de pedido" aria-label="Devolver pedido ${o.number}">Devolución</button>` : ""}
+          ${o.status === "returned" ? `<button class="order-action return" data-order-delete="${admEscape(o.id)}" title="Eliminar pedido" aria-label="Eliminar pedido ${o.number}">Eliminar</button>` : ""}
         </div>
       </li>`).join("");
   }
@@ -3990,6 +3995,23 @@
       admRenderOrders();
       admRenderFinance();
       showToast("Pedido #" + o.number + " devuelto");
+      return;
+    }
+    const delBtn = e.target.closest("[data-order-delete]");
+    if (delBtn) {
+      const o = ORDERS.find((x) => x.id === delBtn.dataset.orderDelete);
+      if (!o) return;
+      if (!confirm("¿Eliminar el pedido #" + o.number + " del sistema?")) return;
+      ORDERS = ORDERS.filter((x) => x.id !== o.id);
+      remoteOrders.delete(o.id);
+      try { localStorage.setItem(ORDERS_KEY, JSON.stringify(ORDERS)); } catch (e) {}
+      saveFinanceSnapshot();
+      if (FB_DB && firebase.auth().currentUser) {
+        FB_DB.collection(ORDERS_COL).doc(o.id).delete().catch(() => {});
+      }
+      admRenderOrders();
+      admRenderFinance();
+      showToast("Pedido #" + o.number + " eliminado");
     }
   });
 
@@ -5326,6 +5348,11 @@
         syncUnsubs = [];
         startOrdersSync(); // suscribe/desuscribe los pedidos según la cuenta
         if (!user) return;
+        // Aviso si la sesión de admin se perdió (el panel no debe seguir a ciegas).
+        if (localStorage.getItem("gliim_admin_session") === "1" && user.isAnonymous) {
+          showToast("Tu sesión de admin venció. Vuelve a iniciar sesión.");
+          try { if (!admPanel.hidden) admShowLogin(); } catch (e) {}
+        }
         SYNC_KEYS.forEach((key) => {
           syncUnsubs.push(FB_DB.collection(SYNC_COL).doc(key).onSnapshot(async (snap) => {
             if (!snap.exists) {
@@ -5355,12 +5382,9 @@
         });
       });
       // Si el admin tiene sesión, Firebase restaura su cuenta real; si no, sesión anónima.
+      // Nunca se inicia sesión anónima encima de una sesión de admin.
       if (localStorage.getItem("gliim_admin_session") !== "1") {
         firebase.auth().signInAnonymously().catch((e) => console.warn("GLIIM auth:", e.message));
-      } else {
-        setTimeout(() => {
-          if (!firebase.auth().currentUser) firebase.auth().signInAnonymously().catch(() => {});
-        }, 4000);
       }
       hookLocalWrites();
     } catch (e) { console.warn("GLIIM firebase:", e.message); }
@@ -5407,7 +5431,12 @@
         await col.doc(key).set({ chunks: chunks.length, updatedAt });
         for (let i = chunks.length; i < prevChunks; i++) await col.doc(key + "__" + i).delete();
       }
-    } catch (e) { console.warn("GLIIM upload:", e.message); }
+    } catch (e) {
+      console.warn("GLIIM upload:", e.message);
+      if (e && e.code === "permission-denied") {
+        showToast("Sin permiso para guardar en la nube. Inicia sesión como administrador.");
+      }
+    }
   }
 
   // Une lo local con lo remoto para no perder pedidos ni productos.
