@@ -2651,7 +2651,12 @@
     }
     if (q) {
       list = list.filter(p =>
-        p.name.toLowerCase().includes(q) || p.desc.toLowerCase().includes(q));
+        p.name.toLowerCase().includes(q) ||
+        p.desc.toLowerCase().includes(q) ||
+        String(p.code || "").toLowerCase().includes(q.replace(/^#/, "")) ||
+        (p.variants || []).some((v) =>
+          String(v.code || "").toLowerCase().includes(q.replace(/^#/, "")) ||
+          String(v.name || "").toLowerCase().includes(q)));
     }
     // Los agotados van al final (el resto conserva su orden).
     list = list.slice().sort((a, b) => (a.soldOut ? 1 : 0) - (b.soldOut ? 1 : 0));
@@ -3393,7 +3398,7 @@
       initialAmount: initial,
       initialPaid: false,
       initialPaidAt: null,
-      stockHeld: false,
+      stockHeld: !isAbono,
       dueAt,
       expired: false,
       paidAt: null,
@@ -3979,10 +3984,14 @@
         o.expiredAt = new Date().toISOString();
         o.stockHeld = false;
         changed = true;
-        saveOrders();
       }
     });
-    if (changed) saveOrders();
+    if (changed) {
+      saveOrders();
+      renderAllCategories();
+      applyFilters();
+      renderCart();
+    }
     const paid = ORDERS.filter((o) => o.status === "paid");
     const pending = ORDERS.filter((o) => o.status === "pending" && !o.expired);
     const returned = ORDERS.filter((o) => o.status === "returned" || o.expired);
@@ -4014,7 +4023,7 @@
         <div class="adm-item-actions">
           ${isAbono && o.status === "pending" && !o.initialPaid && !expired ? `<button class="order-action sent" data-order-initial="${admEscape(o.id)}" title="Confirmar pago de inicial" aria-label="Marcar inicial pagada pedido ${o.number}">Pagó la inicial</button>` : ""}
           ${o.status === "pending" && !expired ? `<button class="order-action paid" data-order-paid="${admEscape(o.id)}" title="Marcar pago completado" aria-label="Marcar pedido ${o.number} como pago completado">Pago completado</button>` : ""}
-          ${o.status === "pending" && !expired ? `<button class="order-action return" data-order-return="${admEscape(o.id)}" title="Devolución / cancelar" aria-label="Devolver pedido ${o.number}">Devolución</button>` : ""}
+          ${(o.status === "pending" || o.status === "paid") && !expired ? `<button class="order-action return" data-order-return="${admEscape(o.id)}" title="Devolución / cancelar" aria-label="Devolver pedido ${o.number}">Devolución</button>` : ""}
           ${(o.status === "returned" || expired) ? `<button class="order-action delete" data-order-delete="${admEscape(o.id)}" title="Eliminar pedido" aria-label="Eliminar pedido ${o.number}">Eliminar</button>` : ""}
         </div>
       </li>`;
@@ -4168,8 +4177,13 @@ function admRenderFinance() {
     const retBtn = e.target.closest("[data-order-return]");
     if (retBtn) {
       const o = ORDERS.find((x) => x.id === retBtn.dataset.orderReturn);
-      if (!o || o.status !== "pending") return;
-      if (!confirm("¿Marcar devolución/cancelación del pedido #" + o.number + "? El stock reservado se liberará.")) return;
+      if (!o || (o.status !== "pending" && o.status !== "paid")) return;
+      const wasPaid = o.status === "paid";
+      const okMsg = wasPaid
+        ? "Â¿Marcar devoluciÃ³n del pedido #" + o.number + "? El inventario pagado regresarÃ¡ al stock."
+        : "Â¿Marcar devoluciÃ³n/cancelaciÃ³n del pedido #" + o.number + "? El stock reservado se liberarÃ¡.";
+      if (!confirm(okMsg)) return;
+      if (wasPaid) (o.items || []).forEach((i) => adjustStock(i, i.qty));
       o.status = "returned";
       o.stockHeld = false;
       o.returnedAt = new Date().toISOString();
@@ -4177,7 +4191,9 @@ function admRenderFinance() {
       admRenderOrders();
       admRenderFinance();
       renderAllCategories();
-      showToast("Pedido #" + o.number + " marcado como devolución");
+      applyFilters();
+      renderCart();
+      showToast("Pedido #" + o.number + " marcado como devoluciÃ³n");
       return;
     }
     const delBtn = e.target.closest("[data-order-delete]");
@@ -6284,6 +6300,15 @@ function admFillCategories(selected) {
       location.replace(location.origin + location.pathname + "?_fresh=" + Date.now());
     })();
   }
+  // Vencimiento automático de abonos sin necesidad de abrir admin.
+  setInterval(() => {
+    const hasExpired = ORDERS.some((o) =>
+      orderIsAbono(o) && o.status === "pending" && o.initialPaid && !o.expired &&
+      o.dueAt && Date.now() > new Date(o.dueAt).getTime());
+    if (!hasExpired) return;
+    admRenderOrders(); // marca vencido + guarda + refresca stock
+    accRenderOrders();
+  }, 30000);
   // Webapp instalable (PWA): solo cuando se sirve por http(s), no en archivo local.
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     let appReg = null;
