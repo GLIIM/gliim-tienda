@@ -1962,9 +1962,8 @@
       </form>
 
       <form class="co-form" id="account-recover-form" hidden novalidate>
-        <p class="co-info">Paso 1: escribe el WhatsApp y el correo con los que te registraste.</p>
-        <label class="co-field"><span>Número de WhatsApp</span><input id="rec-phone" type="tel" inputmode="tel" /></label>
-        <label class="co-field"><span>Correo electrónico registrado</span><input id="rec-email" type="email" /></label>
+        <p class="co-info">Paso 1: escribe el correo con el que te registraste.</p>
+        <label class="co-field"><span>Correo electrónico registrado</span><input id="rec-email" type="email" autocomplete="email" /></label>
         <button type="button" class="cart-btn-primary" id="rec-send-code">Enviar código</button>
         <p class="co-info" id="rec-sent" hidden></p>
 
@@ -5366,7 +5365,6 @@
 
   document.getElementById("account-recover-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const phone = document.getElementById("rec-phone").value;
     const email = document.getElementById("rec-email").value.trim().toLowerCase();
     const pass = document.getElementById("rec-pass").value;
     const pass2 = document.getElementById("rec-pass2").value;
@@ -5374,8 +5372,8 @@
     if (pass.length < 8) return accErr("rec-error", "La contraseña debe tener al menos 8 caracteres.");
     if (pass !== pass2) return accErr("rec-error", "Las contraseñas no coinciden.");
     const customer = accCustomers().find((c) =>
-      normPhone(c.whatsapp) === normPhone(phone) && String(c.email || "").toLowerCase() === email);
-    if (!customer) return accErr("rec-error", "No encontramos una cuenta con ese WhatsApp y correo en este teléfono.");
+      String(c.email || "").toLowerCase() === email);
+    if (!customer) return accErr("rec-error", "No encontramos una cuenta con ese correo en este teléfono.");
     if (emailEnabled()) {
       const code = document.getElementById("rec-code").value.trim();
       if (!customer.resetHash || Date.now() > (customer.resetExpires || 0)) {
@@ -5412,13 +5410,12 @@
   
 
   document.getElementById("rec-send-code").addEventListener("click", async () => {
-    const phone = document.getElementById("rec-phone").value;
     const email = document.getElementById("rec-email").value.trim().toLowerCase();
     document.getElementById("rec-error").hidden = true;
     document.getElementById("rec-sent").hidden = true;
     const customer = accCustomers().find((c) =>
-      normPhone(c.whatsapp) === normPhone(phone) && String(c.email || "").toLowerCase() === email);
-    if (!customer) return accErr("rec-error", "No encontramos una cuenta con ese WhatsApp y correo en este teléfono.");
+      String(c.email || "").toLowerCase() === email);
+    if (!customer) return accErr("rec-error", "No encontramos una cuenta con ese correo en este teléfono.");
     const code = makeCode();
     customer.resetHash = codeHash(customer.id, code, "reset");
     customer.resetExpires = Date.now() + 15 * 60 * 1000;
@@ -5588,7 +5585,7 @@
   Object.entries({
     "co-name": 80, "co-last": 80, "co-cedula": 15, "co-phone": 20, "co-location": 160, "co-note": 200,
     "acc-name": 60, "acc-last": 60, "acc-location": 160, "acc-municipality": 80, "acc-phone": 20, "acc-pass": 80, "acc-email": 120,
-    "rec-phone": 20, "rec-email": 120, "rec-pass": 80,
+    "rec-email": 120, "rec-pass": 80,
     "acc-login-phone": 60, "acc-login-pass": 100, "acc-new-pass": 80, "acc-new-pass2": 80,
     "adm-name": 120, "adm-code": 20, "adm-new-cat": 40, "adm-bcv": 15,
     "adm-login-user": 60, "adm-login-pass": 100, "adm-new-pass": 80, "adm-new-pass2": 80,
