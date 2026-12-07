@@ -65,7 +65,11 @@
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
   }
-  html, body { max-width: 100%; overflow-x: clip; }
+  html, body { max-width: 100%; overflow-x: clip; touch-action: pan-y; }
+  /* Zonas que sí pueden desplazarse en horizontal */
+  .chips, .categories, .cart-list, .cart-body, .adm-nav, .models-body, .footer-chips, .fin-table-wrap, .img-editor-body, .hero-search { touch-action: pan-x pan-y; }
+  /* La lupa sí permite pellizcar para hacer zoom a la foto */
+  .zoom-overlay, .zoom-media, .zoom-media img { touch-action: pinch-zoom; }
   button { font-family: inherit; touch-action: manipulation; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   /* En móvil, campos de 16px para que iOS no haga zoom al escribir */
@@ -5852,9 +5856,31 @@
 
   initRealtime();
 
+  // Sin zoom de la página: solo la lupa permite pellizcar (Safari en iPhone).
+  ["gesturestart", "gesturechange"].forEach((ev) =>
+    document.addEventListener(ev, (e) => {
+      if (!e.target.closest || !e.target.closest(".zoom-overlay")) e.preventDefault();
+    }, { passive: false })
+  );
+
   // Webapp instalable (PWA): solo cuando se sirve por http(s), no en archivo local.
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
-    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").then((reg) => {
+      // Actualización en tiempo real: si hay versión nueva, avisa y recarga.
+      reg.addEventListener("updatefound", () => {
+        const nuevo = reg.installing;
+        if (!nuevo) return;
+        nuevo.addEventListener("statechange", () => {
+          if (nuevo.state === "installed" && navigator.serviceWorker.controller) {
+            // Avisa y deja al usuario actualizar cuando quiera (sin cortar una compra).
+            const el = document.getElementById("toast");
+            el.innerHTML = 'Hay una versión nueva <button type="button" id="toast-update" style="margin-left:8px;background:none;border:0;color:inherit;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer">Actualizar</button>';
+            el.classList.add("show");
+            document.getElementById("toast-update").addEventListener("click", () => location.reload());
+          }
+        });
+      });
+    }).catch(() => {}));
   }
   let installPrompt = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
