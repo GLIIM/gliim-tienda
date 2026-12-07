@@ -1149,7 +1149,14 @@
     background: rgba(255, 255, 255, .92); color: var(--fg);
     display: flex; align-items: center; justify-content: center;
   }
-  .model-thumb { cursor: zoom-in; }
+  .model-thumb { cursor: zoom-in; position: relative; }
+  .model-zoom {
+    position: absolute; right: 4px; bottom: 4px;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(255, 255, 255, .9); color: var(--fg);
+    box-shadow: 0 1px 4px rgba(23, 20, 26, .18);
+  }
   .img-editor-overlay { position: fixed; inset: 0; z-index: 260; background: rgba(23, 20, 26, .55); }
   .img-editor {
     position: fixed; z-index: 261; left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -3005,7 +3012,7 @@
       const maxed = avail != null && inCart >= avail;
       return `
       <div class="model-card ${out ? "is-soldout" : ""}">
-        <div class="model-thumb">${v.img ? `<img src="${esc(v.img)}" alt="${esc(v.name)}" loading="lazy" />` : esc(v.name.slice(0, 1).toUpperCase())}</div>
+        <div class="model-thumb">${v.img ? `<img src="${esc(v.img)}" alt="${esc(v.name)}" loading="lazy" /><span class="model-zoom" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>` : esc(v.name.slice(0, 1).toUpperCase())}</div>
         <p class="model-name">${esc(v.name)}</p>
         ${v.code ? `<p class="model-code">#${esc(v.code)}</p>` : ""}
         <p class="model-price">${usd(activeUnit(v))}</p>
