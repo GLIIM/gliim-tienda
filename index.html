@@ -326,7 +326,7 @@
   }
   .product-media svg { width: 46%; height: auto; opacity: .55; }
   .product-media--photo { background: var(--surface-2); cursor: zoom-in; }
-  .product-media--photo img { width: 100%; height: 100%; object-fit: cover; }
+  .product-media--photo img { width: 100%; height: 100%; object-fit: contain; }
   .media-zoom {
     position: absolute; right: 8px; bottom: 8px; z-index: 2;
     width: 24px; height: 24px; border-radius: 50%;
@@ -688,7 +688,7 @@
     background: linear-gradient(160deg, #ffe9ee, #ffd4de);
     font-family: var(--font-display); font-size: 24px; color: #9c4a5c;
   }
-  .model-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .model-thumb img { width: 100%; height: 100%; object-fit: contain; }
   .model-name { margin: 8px 0 0; font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .model-price { margin: 2px 0 8px; font-size: 11px; font-weight: 800; }
   .model-code { margin: 1px 0 0; font-size: 9px; font-weight: 800; letter-spacing: .06em; color: var(--fg-subtle); }
@@ -894,7 +894,7 @@
     transition: border-color .2s ease;
   }
   .adm-photo:hover { border-color: var(--brand); }
-  .adm-photo img { width: 100%; height: 100%; object-fit: cover; }
+  .adm-photo img { width: 100%; height: 100%; object-fit: contain; }
   .adm-photo-empty {
     position: absolute; inset: 0;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -1016,7 +1016,7 @@
   aspect-ratio: 1; border: 1px dashed var(--border); border-radius: 10px;
   overflow: hidden; cursor: pointer; background: var(--surface-2);
 }
-.home-photo img { width: 100%; height: 100%; object-fit: cover; }
+.home-photo img { width: 100%; height: 100%; object-fit: contain; }
 .home-photo span { font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); }
 
 /* Panel admin en teléfono */
@@ -1084,7 +1084,7 @@
     color: var(--fg-subtle); cursor: pointer;
   }
   .adm-variant-photo:hover { border-color: var(--brand); color: var(--brand-ink); }
-  .adm-variant-photo img { width: 100%; height: 100%; object-fit: cover; }
+  .adm-variant-photo img { width: 100%; height: 100%; object-fit: contain; }
   .adm-variant-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .adm-variant-top { display: flex; gap: 6px; align-items: center; }
   .adm-variant-top input {
@@ -1421,10 +1421,6 @@
           <span>Contraseña</span>
           <input id="adm-login-pass" type="password" autocomplete="current-password" />
         </label>
-        <label class="adm-check">
-          <input id="adm-remember" type="checkbox" />
-          <span>Mantener sesión iniciada</span>
-        </label>
         <p class="adm-error" id="adm-login-error" hidden></p>
         <button class="adm-btn-primary" type="submit">Entrar</button>
       </form>
@@ -1538,6 +1534,11 @@
         <label class="adm-field">
           <span>Nombre del producto</span>
           <input id="adm-name" type="text" placeholder="Ej: Aros Heart raya" autocomplete="off" />
+        </label>
+
+        <label class="adm-field">
+          <span>Descripción <em>opcional</em></span>
+          <textarea class="adm-textarea" id="adm-desc" rows="3" maxlength="300" placeholder="Ej: Cadena de acero inoxidable con dije laminado en oro 18k."></textarea>
         </label>
 
         <label class="adm-field">
@@ -1879,10 +1880,6 @@
       <form class="co-form" id="account-login-form" novalidate>
         <label class="co-field"><span>WhatsApp o usuario</span><input id="acc-login-phone" type="text" autocomplete="username" placeholder="0414-0000000" /></label>
         <label class="co-field"><span>Contraseña</span><input id="acc-login-pass" type="password" autocomplete="current-password" /></label>
-        <label class="co-check">
-          <input id="acc-login-remember" type="checkbox" />
-          <span>Mantener sesión iniciada</span>
-        </label>
         <p class="cart-error" id="acc-login-error" hidden></p>
         <button class="cart-btn-primary" type="submit">Entrar</button>
         <button type="button" class="acc-forgot" id="acc-forgot">¿Olvidaste tu contraseña?</button>
@@ -3778,6 +3775,7 @@
       id: admEditingId || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7)),
       code,
       name,
+      desc: adm("adm-desc").value.trim().slice(0, 300),
       price,
       mayor,
       granMayor,
@@ -3810,6 +3808,7 @@
     if (!p) return;
     admEditingId = id;
     adm("adm-name").value = p.name;
+    adm("adm-desc").value = p.desc || "";
     adm("adm-code").value = p.code || "";
     adm("adm-price").value = String(p.price).replace(".", ",");
     adm("adm-mayor").value = String(p.mayor).replace(".", ",");
@@ -4183,6 +4182,7 @@
           id: text(p.id, 40) || "imp" + Math.random().toString(36).slice(2, 8),
           code: text(p.code, 20).replace(/[^0-9A-Za-z-]/g, ""),
           name: text(p.name, 120),
+          desc: text(p.desc, 300),
           price: num(p.price),
           mayor: num(p.mayor),
           granMayor: (() => { const g = p.granMayor != null && p.granMayor !== "" ? num(p.granMayor) : null; if (g == null) return null; const m = num(p.mayor); return m > 0 ? Math.min(g, m) : null; })(),
@@ -4344,10 +4344,9 @@
     adm("adm-logout").hidden = true;
   }
 
-  function admEnter(remember) {
+  function admEnter() {
     // Sesión de admin siempre persistente; solo "Cerrar sesión" la quita.
     localStorage.setItem(ADMIN_SESSION, "1");
-    if (remember !== undefined) { /* "Mantener sesión iniciada" garantiza guardarla */ }
     adm("adm-login").hidden = true;
     adm("adm-content").hidden = false;
     adm("adm-logout").hidden = false;
@@ -4369,7 +4368,6 @@
         .then(() => firebase.auth().signInAnonymously())
         .catch(() => {});
     }
-    adm("adm-remember").checked = false;
     adm("adm-login-form").reset();
     adm("adm-login-error").hidden = true;
     admShowLogin();
@@ -4387,9 +4385,8 @@
       return admAuthError("adm-login-error", "Usuario o contraseña incorrectos.");
     }
     clearAttempts("admin");
-    const remember = adm("adm-remember").checked;
     adm("adm-login-form").reset();
-    admEnter(remember);
+    admEnter();
   });
 
   adm("adm-pass-form").addEventListener("submit", async (e) => {
@@ -4968,7 +4965,6 @@
     e.preventDefault();
     const identifier = document.getElementById("acc-login-phone").value;
     const pass = document.getElementById("acc-login-pass").value;
-    const remember = document.getElementById("acc-login-remember").checked;
     document.getElementById("acc-login-error").hidden = true;
 
     if (tooManyAttempts("customer")) {
@@ -4983,12 +4979,11 @@
         clearAttempts("customer");
         document.getElementById("account-login-form").reset();
         accClose();
-        if (remember) localStorage.setItem(ADMIN_SESSION, "1");
-        else localStorage.removeItem(ADMIN_SESSION);
+        localStorage.setItem(ADMIN_SESSION, "1");
         admPanel.hidden = false;
         document.body.classList.add("admin-open");
         admPanel.scrollTop = 0;
-        admEnter(remember);
+        admEnter();
         return;
       }
       registerFailure("customer");
@@ -5027,8 +5022,8 @@
       cust.firebaseUid = u.uid;
       accUpdate(cust);
       document.getElementById("account-login-form").reset();
-      if (remember) { localStorage.setItem(CUSTOMER_SESSION, cust.id); sessionStorage.removeItem(CUSTOMER_SESSION); }
-      else { sessionStorage.setItem(CUSTOMER_SESSION, cust.id); localStorage.removeItem(CUSTOMER_SESSION); }
+      localStorage.setItem(CUSTOMER_SESSION, cust.id); // siempre guardada
+      sessionStorage.removeItem(CUSTOMER_SESSION);
       accFillCheckout(cust);
       accRender();
       return;
@@ -5054,11 +5049,10 @@
       accShowActivation(customer, "Revisa el código que enviamos a " + customer.email + " (puedes reenviarlo).");
       return;
     }
-    // Sesión siempre persistente (localStorage): no se cierra al recargar (F5) ni al reiniciar.
-    // Solo se cierra con el botón "Cerrar sesión". "Mantener sesión iniciada" garantiza guardarla.
+    // Sesión siempre persistente: no se cierra al recargar (F5) ni al reiniciar.
+    // Solo se cierra con el botón "Cerrar sesión".
     localStorage.setItem(CUSTOMER_SESSION, customer.id);
     sessionStorage.removeItem(CUSTOMER_SESSION);
-    if (remember) localStorage.setItem(CUSTOMER_SESSION + "_remember", "1");
     document.getElementById("account-login-form").reset();
     accFillCheckout(customer);
     accRender();
@@ -5299,7 +5293,6 @@
     // La sesión SOLO se cierra aquí ("Cerrar sesión").
     localStorage.removeItem(CUSTOMER_SESSION);
     sessionStorage.removeItem(CUSTOMER_SESSION);
-    localStorage.removeItem(CUSTOMER_SESSION + "_remember");
     accRender();
     showToast("Sesión cerrada");
   });
