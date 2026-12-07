@@ -1,6 +1,6 @@
 // GLIIM · Service Worker: permite instalar la tienda como app y abrirla offline.
 // La página principal va SIEMPRE a la red primero: así nunca se queda una versión vieja.
-const CACHE = "gliim-v4";
+const CACHE = "gliim-v6";
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
