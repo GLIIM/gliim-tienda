@@ -2552,6 +2552,8 @@
       list = list.filter(p =>
         p.name.toLowerCase().includes(q) || p.desc.toLowerCase().includes(q));
     }
+    // Los agotados van al final (el resto conserva su orden).
+    list = list.slice().sort((a, b) => (a.soldOut ? 1 : 0) - (b.soldOut ? 1 : 0));
     renderProducts(list);
   }
 
@@ -3107,7 +3109,8 @@
     if (!p || !p.variants.length) return;
     document.getElementById("models-title").textContent = p.name;
     document.getElementById("models-sub").textContent = p.variants.length + (p.variants.length === 1 ? " modelo" : " modelos") + " · " + TIER_LABEL[priceTier].toLowerCase() + (availableFor(p) != null ? " · Disponibles " + availableFor(p) : "");
-    document.getElementById("models-body").innerHTML = p.variants.map((v) => {
+    const outRank = (v) => (v.soldOut || availableFor(p, v) === 0 ? 1 : 0);
+    document.getElementById("models-body").innerHTML = [...p.variants].sort((a, b) => outRank(a) - outRank(b)).map((v) => {
       const avail = availableFor(p, v);
       const out = v.soldOut || avail === 0;
       const inCart = qtyInCart(p.id + "::" + v.id);
