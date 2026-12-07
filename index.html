@@ -1200,6 +1200,15 @@
   .img-editor-range input[type=range] { width: 90px; accent-color: var(--brand); }
   .img-editor-range select { font: inherit; font-size: 10px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--fg); }
   .img-editor-actions { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 16px; border-top: 1px solid var(--border); }
+  .install-help {
+    position: fixed; z-index: 261; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(430px, calc(100% - 24px)); max-height: 90vh; overflow: auto;
+    background: var(--surface); border-radius: 16px;
+    box-shadow: 0 30px 80px rgba(23, 20, 26, .3);
+  }
+  .install-help-body { padding: 16px; font-size: 13px; line-height: 1.6; }
+  .install-help-body ol { margin: 8px 0 0 18px; padding: 0; }
+  .install-help-body li { margin-bottom: 6px; }
 
   .zoom-overlay {
     position: fixed; inset: 0; z-index: 250;
@@ -1308,9 +1317,9 @@
     </nav>
 
     <div class="header-actions">
-      <button class="header-install" id="install-app" type="button" aria-label="Descargar e instalar app">
+      <button class="header-install" id="install-app" type="button" aria-label="Instalar app">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span class="install-long">Descargar e instalar app</span><span class="install-short">Instalar</span>
+        <span class="install-long">Instalar app</span><span class="install-short">Instalar</span>
       </button>
       <button class="header-account" type="button" data-account-open>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -2052,6 +2061,17 @@
     <button class="cart-btn-ghost" id="img-editor-cancel" type="button">Cancelar</button>
     <button class="cart-btn-primary" id="img-editor-ok" type="button">Usar foto</button>
   </footer>
+</div>
+
+<div class="img-editor-overlay" id="install-help-overlay" hidden></div>
+<div class="install-help" id="install-help" hidden role="dialog" aria-modal="true" aria-label="Instalar app">
+  <header class="img-editor-head">
+    <h3>Instalar app</h3>
+    <button class="cart-close" id="install-help-close" type="button" aria-label="Cerrar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </header>
+  <div class="install-help-body" id="install-help-body"></div>
 </div>
 
 <div class="zoom-overlay" id="zoom-overlay" hidden>
@@ -5769,17 +5789,49 @@
   }
   let installPrompt = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
-  window.addEventListener("appinstalled", () => { installPrompt = null; showToast("GLIIM instalada"); });
+  window.addEventListener("appinstalled", () => {
+    installPrompt = null;
+    document.getElementById("install-app").hidden = true;
+    showToast("GLIIM instalada");
+  });
+  function installInstructions() {
+    const ua = navigator.userAgent;
+    if (/iphone|ipad|ipod/i.test(ua)) return {
+      title: "En iPhone / iPad (Safari)",
+      steps: ["Abre esta página en Safari.", "Toca el botón Compartir (el cuadro con la flecha hacia arriba).", "Elige “Añadir a pantalla de inicio”.", "Toca “Añadir”."]
+    };
+    if (/android/i.test(ua)) return {
+      title: "En Android (Chrome)",
+      steps: ["Abre el menú del navegador (los 3 puntos).", "Toca “Instalar app” o “Añadir a pantalla de inicio”.", "Confirma con “Instalar”."]
+    };
+    return {
+      title: "En tu navegador",
+      steps: ["Busca el ícono de instalar en la barra de dirección, o abre el menú del navegador.", "Elige “Instalar GLIIM” o “Añadir a pantalla de inicio”."]
+    };
+  }
+  function openInstallHelp() {
+    const info = installInstructions();
+    document.getElementById("install-help-body").innerHTML =
+      `<p style="margin:0;font-weight:800">${info.title}</p>` +
+      `<ol>${info.steps.map((s) => `<li>${s}</li>`).join("")}</ol>` +
+      `<p class="adm-hint" style="margin-top:12px">Así GLIIM queda como app en tu teléfono y abre a pantalla completa.</p>`;
+    document.getElementById("install-help").hidden = false;
+    document.getElementById("install-help-overlay").hidden = false;
+  }
+  function closeInstallHelp() {
+    document.getElementById("install-help").hidden = true;
+    document.getElementById("install-help-overlay").hidden = true;
+  }
+  document.getElementById("install-help-close").addEventListener("click", closeInstallHelp);
+  document.getElementById("install-help-overlay").addEventListener("click", closeInstallHelp);
   document.getElementById("install-app").addEventListener("click", async () => {
     if (installPrompt) {
       installPrompt.prompt();
       const choice = await installPrompt.userChoice.catch(() => ({}));
       installPrompt = null;
       showToast(choice && choice.outcome === "accepted" ? "Instalando GLIIM…" : "Puedes instalarla cuando quieras");
-    } else if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
-      showToast("En iPhone: Compartir → Añadir a pantalla de inicio");
     } else {
-      showToast("Abre el menú del navegador y elige Instalar app / Añadir a pantalla de inicio");
+      openInstallHelp();
     }
   });
   if (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone) {
