@@ -668,10 +668,24 @@
   .pay-toggle input { accent-color: var(--brand); }
   .pay-toggle label:has(input:checked) { border-color: var(--fg); background: var(--fg); color: #fff; }
   .abono-box {
-    border: 1px solid var(--brand); border-radius: 12px; padding: 12px;
-    background: rgba(255, 1, 73, .04); display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;
+    border: 1px solid rgba(255,1,73,.25); border-radius: 14px; padding: 14px;
+    background: #fff7f9; display: flex; flex-direction: column; gap: 10px; margin: 2px 0 14px;
   }
   .abono-box[hidden] { display: none; }
+  .abono-title { margin: 0; font-size: 13px; font-weight: 800; color: var(--fg); }
+  .abono-rule { margin: 0; font-size: 12px; line-height: 1.55; color: var(--fg); }
+  .abono-warn { margin: 0; font-size: 11px; line-height: 1.55; color: #8a3a4a; background: rgba(255,1,73,.06); padding: 8px 10px; border-radius: 8px; }
+  .abono-summary { display: flex; flex-direction: column; gap: 6px; padding: 10px 0 2px; border-top: 1px dashed rgba(255,1,73,.2); }
+  .abono-summary-row { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; line-height: 1.4; color: var(--fg); }
+  .abono-summary-row strong { font-weight: 700; }
+  .pay-toggle-days { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .pay-toggle-main { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pay-option { display: flex; align-items: flex-start; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 12px; font-weight: 700; cursor: pointer; background: #fff; }
+  .pay-option span { display: flex; flex-direction: column; gap: 2px; line-height: 1.3; }
+  .pay-option small { font-size: 10px; font-weight: 600; color: var(--fg-muted); }
+  .pay-option:has(input:checked) { border-color: var(--fg); background: var(--fg); color: #fff; }
+  .pay-option:has(input:checked) small { color: rgba(255,255,255,.78); }
+  @media (min-width: 520px) { .pay-toggle-days { grid-template-columns: repeat(3, 1fr); } }
   .co-field > span { font-size: 9.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--fg-muted); }
   .co-field > span em { font-style: normal; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--fg-subtle); }
   .co-check {
@@ -1905,6 +1919,25 @@
     </div>
 
     <form class="co-form" id="checkout-form" hidden novalidate>
+      <fieldset class="co-field pay-field">
+        <legend>Forma de pago</legend>
+        <div class="pay-toggle pay-toggle-main">
+          <label class="pay-option"><input type="radio" name="pay-method" value="contado" checked /> <span>Contado</span></label>
+          <label class="pay-option"><input type="radio" name="pay-method" value="abono" /> <span>Abono</span></label>
+        </div>
+      </fieldset>
+      <div class="abono-box" id="abono-box" hidden>
+        <p class="abono-title">Pago por abono</p>
+        <p class="abono-rule">Pagas una <strong>inicial de $5,00</strong> (se descuenta del total del pedido). El resto lo pagas dentro del plazo que elijas.</p>
+        <p class="abono-rule"><strong>Elige el plazo</strong></p>
+        <div class="pay-toggle pay-toggle-days">
+          <label class="pay-option"><input type="radio" name="abono-days" value="3" checked /> <span>3 días <small>Sin recargo</small></span></label>
+          <label class="pay-option"><input type="radio" name="abono-days" value="6" /> <span>6 días <small>+ $2,00</small></span></label>
+          <label class="pay-option"><input type="radio" name="abono-days" value="9" /> <span>9 días <small>+ $4,00</small></span></label>
+        </div>
+        <div class="abono-summary" id="abono-summary"></div>
+        <p class="abono-warn">Si no completas el pago dentro del plazo, la inicial no se devuelve y los productos vuelven al stock.</p>
+      </div>
       <label class="co-field"><span>Nombre de quien recibe</span><input id="co-name" type="text" autocomplete="given-name" /></label>
       <div class="co-row2">
         <label class="co-field"><span>Apellido</span><input id="co-last" type="text" autocomplete="family-name" /></label>
@@ -1931,22 +1964,6 @@
       <label class="co-field" id="co-agency-address-wrap" hidden><span>Dirección de la agencia donde recibirás</span>
         <input id="co-agency-address" type="text" placeholder="Dirección de la agencia" autocomplete="off" />
       </label>
-      <fieldset class="co-field pay-field">
-        <legend>Forma de pago</legend>
-        <div class="pay-toggle">
-          <label><input type="radio" name="pay-method" value="contado" checked /> <span>Contado</span></label>
-          <label><input type="radio" name="pay-method" value="abono" /> <span>Abono</span></label>
-        </div>
-      </fieldset>
-      <div class="abono-box" id="abono-box" hidden>
-        <p class="co-info">Abono: debes pagar una <strong>inicial de $5,00</strong>. Elige el plazo (cada plazo suma <strong>$1,50</strong> al pedido). Si no completas el pago en el plazo, <strong>la inicial no se devuelve</strong> y los productos vuelven a la tienda.</p>
-        <div class="pay-toggle">
-          <label><input type="radio" name="abono-days" value="3" checked /> <span>3 días (+$1,50)</span></label>
-          <label><input type="radio" name="abono-days" value="6" /> <span>6 días (+$1,50)</span></label>
-          <label><input type="radio" name="abono-days" value="9" /> <span>9 días (+$1,50)</span></label>
-        </div>
-        <p class="co-info" id="abono-summary"></p>
-      </div>
       <label class="co-field"><span>Nota para el pedido <em>opcional</em></span>
         <input id="co-note" type="text" placeholder="Ej: entregar el sábado" />
       </label>
@@ -3108,7 +3125,7 @@
         const ship = received ? "Recibido" : paid ? "Proceso de envío" : "En espera";
         const pay = paid ? "Pago completado" : expired ? "Abono vencido" : (isAbono && o.initialPaid ? "Inicial pagada" : "Pago pendiente");
         const abonoLine = isAbono
-          ? `<p class="confirm-help"><strong>Abono:</strong> inicial ${usd(Number(o.initialAmount||5))} · ${Number(o.abonoDays||0)} días · vence ${o.dueAt ? new Date(o.dueAt).toLocaleString("es-VE") : ""}. Si no completas el pago en el plazo, la inicial no se devuelve y los productos vuelven al stock.</p>`
+          ? `<p class="confirm-help"><strong>Abono:</strong> inicial ${usd(Number(o.initialAmount||5))} (parte del total) · ${Number(o.abonoDays||0)} días${Number(o.abonoFee||0) > 0 ? " · recargo +" + usd(Number(o.abonoFee||0)) : " · sin recargo"} · vence ${o.dueAt ? new Date(o.dueAt).toLocaleString("es-VE") : ""}. Si no completas el pago dentro del plazo, la inicial no se devuelve y los productos vuelven al stock.</p>`
           : "";
         sentEl.innerHTML = `
           <div class="confirm-block confirm-address">
@@ -3318,10 +3335,10 @@
     if (!check || !check.checked) { err.textContent = "Confirma que tu dirección es correcta."; err.hidden = false; return; }
     const orderNumber = await nextOrderNumberAsync();
     const isAbono = c.payMethod === "abono";
-    const abonoFee = isAbono ? 1.5 : 0;
+    const abonoDays = isAbono ? (Number(c.abonoDays) || 3) : 0;
+    const abonoFee = isAbono ? abonoFeeForDays(abonoDays) : 0;
     const orderTotal = cartTotal() + abonoFee;
     const initial = isAbono ? Math.min(5, orderTotal) : 0;
-    const abonoDays = isAbono ? (Number(c.abonoDays) || 3) : 0;
     const dueAt = isAbono ? new Date(Date.now() + abonoDays * 24 * 60 * 60 * 1000).toISOString() : null;
     const lines = items.map((it, idx) => (idx + 1) + ". " + it.line.name + (it.line.variantName ? " (" + it.line.variantName + ")" : "") + " x" + it.qty + " - " + usd(activeUnit(it.line) * it.qty)).join("\n");
     const msg =
@@ -3334,7 +3351,7 @@
       (c.note ? "Nota: " + c.note + "\n" : "") +
       "\n*Productos:*\n" + lines + "\n\n" +
       "*Total (" + (TIER_LABEL[priceTier] || priceTier).toLowerCase() + "): " + usd(cartTotal()) + "*" +
-      (isAbono ? "\nRecargo abono (" + abonoDays + " días): +$1,50" : "") +
+      (isAbono && abonoFee > 0 ? "\nRecargo por plazo (" + abonoDays + " días): +" + usd(abonoFee) : (isAbono ? "\nRecargo por plazo (" + abonoDays + " días): $0,00" : "")) +
       (isAbono ? "\n*Total con abono: " + usd(orderTotal) + "*" : "") +
       (bcvRate ? "\n" + bsFmt(orderTotal * bcvRate) + " · tasa " + bsFmt(bcvRate) + " por $" : "") +
       "\n\n*Forma de pago: " + (isAbono ? "ABONO" : "CONTADO") + "*" +
@@ -3457,19 +3474,30 @@
     el.addEventListener("change", () => { saveCheckout(); if (id === "co-delivery") syncDelivery(); });
   });
 
-  // Abono: mostrar opciones y resumen (inicial $5 + $1,50 por plazo).
+  // Abono: inicial $5 (parte del total). Recargo según plazo: 3 días = $0, 6 días = $2, 9 días = $4.
+  function abonoFeeForDays(days) {
+    const d = Number(days) || 3;
+    if (d === 6) return 2;
+    if (d === 9) return 4;
+    return 0;
+  }
   function updateAbonoBox() {
     const box = document.getElementById("abono-box");
     if (!box) return;
     const isAbono = (document.querySelector('input[name="pay-method"]:checked') || {}).value === "abono";
     box.hidden = !isAbono;
     if (!isAbono) return;
-    const days = (document.querySelector('input[name="abono-days"]:checked') || {}).value || "3";
-    const totalAbono = cartTotal() + 1.5;
+    const days = Number((document.querySelector('input[name="abono-days"]:checked') || {}).value || 3);
+    const fee = abonoFeeForDays(days);
+    const totalBase = cartTotal();
+    const totalAbono = totalBase + fee;
     const initial = Math.min(5, totalAbono);
-    document.getElementById("abono-summary").textContent =
-      "Inicial: " + usd(initial) + " · Total con abono: " + usd(totalAbono) +
-      " · Restante: " + usd(Math.max(0, totalAbono - initial)) + " en " + days + " días";
+    const restante = Math.max(0, totalAbono - initial);
+    document.getElementById("abono-summary").innerHTML =
+      '<span class="abono-summary-row"><strong>Inicial (obligatoria):</strong> ' + usd(initial) + '</span>' +
+      '<span class="abono-summary-row"><strong>Recargo por plazo:</strong> ' + (fee ? ('+' + usd(fee)) : '$0,00 (sin recargo)') + '</span>' +
+      '<span class="abono-summary-row"><strong>Total a pagar:</strong> ' + usd(totalAbono) + '</span>' +
+      '<span class="abono-summary-row"><strong>Restante:</strong> ' + usd(restante) + ' (a pagar en ' + days + ' días)</span>';
   }
   document.querySelectorAll('input[name="pay-method"], input[name="abono-days"]').forEach((r) =>
     r.addEventListener("change", updateAbonoBox));
@@ -3506,7 +3534,7 @@
     const total = cartTotal();
     const isAbono = c.payMethod === "abono";
     const abonoDays = Number(c.abonoDays || 3);
-    const abonoFee = isAbono ? 1.5 : 0;
+    const abonoFee = isAbono ? abonoFeeForDays(abonoDays) : 0;
     const orderTotal = total + abonoFee;
     const initial = isAbono ? Math.min(5, orderTotal) : 0;
     const payHtml = isAbono
@@ -3514,7 +3542,7 @@
           <h3>Forma de pago: Abono</h3>
           <div class="confirm-row"><span>Plazo</span><span>${abonoDays} días</span></div>
           <div class="confirm-row"><span>Inicial obligatoria</span><span>${usd(initial)}</span></div>
-          <div class="confirm-row"><span>Recargo por abono</span><span>+$1,50</span></div>
+          <div class="confirm-row"><span>Recargo por plazo (${abonoDays} días)</span><span>${abonoFee > 0 ? "+" + usd(abonoFee) : "$0,00"}</span></div>
           <div class="confirm-row"><span>Total con abono</span><span>${usd(orderTotal)}</span></div>
           <div class="confirm-row"><span>Restante por pagar</span><span>${usd(Math.max(0, orderTotal - initial))}</span></div>
           <p class="confirm-help">Debes pagar la inicial de ${usd(initial)}. Si no completas el pago dentro de ${abonoDays} días, <strong>la inicial no se devuelve</strong> y los productos vuelven al stock.</p>
@@ -3557,7 +3585,7 @@
               </div>`;
           }).join("")}
         `).join("")}
-        ${isAbono ? `<div class="confirm-row"><span>Recargo abono (${abonoDays} días)</span><span>+$1,50</span></div>` : ""}
+        ${isAbono ? `<div class="confirm-row"><span>Recargo por plazo (${abonoDays} días)</span><span>${abonoFee > 0 ? "+" + usd(abonoFee) : "$0,00"}</span></div>` : ""}
         <div class="confirm-row confirm-total"><span>Total</span><span>${usd(orderTotal)}${bcvRate ? " / " + bsFmt(orderTotal * bcvRate) : ""}</span></div>
       </div>`;
     const check = document.getElementById("confirm-address-check");
@@ -3939,7 +3967,7 @@
           ${isAbono ? `<p class="adm-item-prices">Vence: ${admEscape(due)}${expired ? " · <strong>VENCIDO</strong>" : ""}</p>` : ""}
           <p class="adm-item-prices">${new Date(o.createdAt).toLocaleString("es-VE")} · ${admEscape((o.client && o.client.name) || "")} ${admEscape((o.client && o.client.last) || "")}</p>
           <p class="adm-item-prices">${(o.items || []).map((i) => admEscape(i.name) + (i.variantName ? " " + admEscape(i.variantName) : "") + " ×" + i.qty).join(" · ").slice(0, 220)}</p>
-          <p class="adm-item-prices"><strong>${admMoney(o.total)}</strong>${o.bcv ? " · " + bsFmt((Number(o.total) || 0) * Number(o.bcv)) : ""}${isAbono ? ` <span class="adm-item-prices">(incluye +$1,50 abono)</span>` : ""}</p>
+          <p class="adm-item-prices"><strong>${admMoney(o.total)}</strong>${o.bcv ? " · " + bsFmt((Number(o.total) || 0) * Number(o.bcv)) : ""}${isAbono && Number(o.abonoFee||0) > 0 ? ` <span class="adm-item-prices">(incluye +${usd(Number(o.abonoFee||0))} abono)</span>` : (isAbono ? ` <span class="adm-item-prices">(abono sin recargo)</span>` : "")}</p>
           ${o.receivedAt ? `<p class="adm-item-prices">Recibido por cliente: ${new Date(o.receivedAt).toLocaleString("es-VE")}</p>` : ""}
         </div>
         <div class="adm-item-actions">
