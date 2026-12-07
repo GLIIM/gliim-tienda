@@ -1149,6 +1149,30 @@
     background: rgba(255, 255, 255, .92); color: var(--fg);
     display: flex; align-items: center; justify-content: center;
   }
+  .model-thumb { cursor: zoom-in; }
+  .img-editor-overlay { position: fixed; inset: 0; z-index: 260; background: rgba(23, 20, 26, .55); }
+  .img-editor {
+    position: fixed; z-index: 261; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(560px, calc(100% - 20px)); max-height: 94vh; overflow: auto;
+    background: var(--surface); border-radius: 16px; display: flex; flex-direction: column;
+    box-shadow: 0 30px 80px rgba(23, 20, 26, .3);
+  }
+  .img-editor-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .img-editor-head h3 { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+  .img-editor-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+  #img-editor-canvas { width: 100%; max-width: 280px; aspect-ratio: 4 / 5; align-self: center; border-radius: 10px; border: 1px solid var(--border); background: #fff; }
+  .img-editor-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+  .img-editor-tools button {
+    border: 1px solid var(--border); background: var(--surface); color: var(--fg);
+    border-radius: 999px; padding: 6px 10px; font-size: 9px; font-weight: 800; letter-spacing: .04em;
+    text-transform: uppercase; cursor: pointer;
+  }
+  .img-editor-tools button:hover { border-color: var(--brand); color: var(--brand-ink); }
+  .img-editor-range { display: inline-flex; align-items: center; gap: 6px; font-size: 9px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--fg-muted); }
+  .img-editor-range input[type=range] { width: 90px; accent-color: var(--brand); }
+  .img-editor-range select { font: inherit; font-size: 10px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--fg); }
+  .img-editor-actions { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 16px; border-top: 1px solid var(--border); }
+
   .zoom-overlay {
     position: fixed; inset: 0; z-index: 250;
     background: rgba(23, 20, 26, .72);
@@ -1965,6 +1989,39 @@
     </div>
   </div>
 </div>
+<div class="img-editor-overlay" id="img-editor-overlay" hidden></div>
+<div class="img-editor" id="img-editor" hidden role="dialog" aria-modal="true" aria-label="Ajustar foto">
+  <header class="img-editor-head">
+    <h3>Ajustar foto</h3>
+    <button class="cart-close" id="img-editor-close" type="button" aria-label="Cerrar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </header>
+  <div class="img-editor-body">
+    <canvas id="img-editor-canvas" width="640" height="800"></canvas>
+    <div class="img-editor-tools">
+      <button type="button" data-edit="rotate-left">Girar izquierda</button>
+      <button type="button" data-edit="rotate-right">Girar derecha</button>
+      <button type="button" data-edit="flip-h">Voltear horizontal</button>
+      <button type="button" data-edit="flip-v">Voltear vertical</button>
+      <button type="button" data-edit="reset">Restablecer</button>
+      <label class="img-editor-range">Zoom
+        <input id="img-zoom" type="range" min="1" max="2.5" step="0.05" value="1" />
+      </label>
+      <label class="img-editor-range">Ajuste
+        <select id="img-fit">
+          <option value="cover">Cubrir cuadro</option>
+          <option value="contain">Foto completa</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <footer class="img-editor-actions">
+    <button class="cart-btn-ghost" id="img-editor-cancel" type="button">Cancelar</button>
+    <button class="cart-btn-primary" id="img-editor-ok" type="button">Usar foto</button>
+  </footer>
+</div>
+
 <div class="zoom-overlay" id="zoom-overlay" hidden>
   <figure class="zoom-box">
     <button class="zoom-close" id="zoom-close" type="button" aria-label="Cerrar imagen">
@@ -2976,7 +3033,13 @@
   document.getElementById("models-overlay").addEventListener("click", closeModels);
   document.getElementById("models-body").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-add]");
-    if (btn) addToCart(btn.dataset.add);
+    if (btn) return addToCart(btn.dataset.add);
+    // Lupa en los modelos
+    const img = e.target.closest(".model-thumb img");
+    if (img) {
+      const card = img.closest(".model-card");
+      zoomOpen(img.src, (card && card.querySelector(".model-name")?.textContent) || "", (card && card.querySelector(".model-price")?.textContent) || "");
+    }
   });
 
   document.getElementById("cart-list").addEventListener("click", (e) => {
@@ -3350,6 +3413,87 @@
     });
   }
 
+  /* ====================== EDITOR DE FOTO ====================== */
+  let ED = null;
+  function openImgEditor(file, target, variantId) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        ED = { img, rotation: 0, flipH: false, flipV: false, zoom: 1, fit: "cover", target: target || "product", variantId: variantId || "" };
+        adm("img-zoom").value = "1";
+        adm("img-fit").value = "cover";
+        adm("img-editor").hidden = false;
+        adm("img-editor-overlay").hidden = false;
+        drawImgEditor();
+      };
+      img.onerror = () => alert("No pudimos leer la imagen.");
+      img.src = reader.result;
+    };
+    reader.onerror = () => alert("No pudimos leer el archivo.");
+    reader.readAsDataURL(file);
+  }
+  function closeImgEditor() {
+    ED = null;
+    adm("img-editor").hidden = true;
+    adm("img-editor-overlay").hidden = true;
+  }
+  function drawImgEditor() {
+    const canvas = adm("img-editor-canvas");
+    const ctx = canvas.getContext("2d");
+    const cw = canvas.width, ch = canvas.height;
+    ctx.save();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, cw, ch);
+    if (!ED || !ED.img) { ctx.restore(); return; }
+    const img = ED.img;
+    const rot = ((ED.rotation % 360) + 360) % 360;
+    const swap = rot === 90 || rot === 270;
+    const rw = swap ? img.height : img.width;
+    const rh = swap ? img.width : img.height;
+    const base = ED.fit === "cover" ? Math.max(cw / rw, ch / rh) : Math.min(cw / rw, ch / rh);
+    const scale = base * ED.zoom;
+    ctx.translate(cw / 2, ch / 2);
+    ctx.rotate((rot * Math.PI) / 180);
+    ctx.scale(ED.flipH ? -1 : 1, ED.flipV ? -1 : 1);
+    ctx.drawImage(img, (-img.width * scale) / 2, (-img.height * scale) / 2, img.width * scale, img.height * scale);
+    ctx.restore();
+  }
+  adm("img-editor").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-edit]");
+    if (!btn || !ED) return;
+    const op = btn.dataset.edit;
+    if (op === "rotate-left") ED.rotation = (ED.rotation + 270) % 360;
+    else if (op === "rotate-right") ED.rotation = (ED.rotation + 90) % 360;
+    else if (op === "flip-h") ED.flipH = !ED.flipH;
+    else if (op === "flip-v") ED.flipV = !ED.flipV;
+    else if (op === "reset") {
+      ED.rotation = 0; ED.flipH = false; ED.flipV = false; ED.zoom = 1; ED.fit = "cover";
+      adm("img-zoom").value = "1";
+      adm("img-fit").value = "cover";
+    }
+    drawImgEditor();
+  });
+  adm("img-zoom").addEventListener("input", (e) => { if (ED) { ED.zoom = Number(e.target.value); drawImgEditor(); } });
+  adm("img-fit").addEventListener("change", (e) => { if (ED) { ED.fit = e.target.value; drawImgEditor(); } });
+  adm("img-editor-cancel").addEventListener("click", closeImgEditor);
+  adm("img-editor-close").addEventListener("click", closeImgEditor);
+  adm("img-editor-overlay").addEventListener("click", closeImgEditor);
+  adm("img-editor-ok").addEventListener("click", async () => {
+    if (!ED) return;
+    const dataUrl = adm("img-editor-canvas").toDataURL("image/jpeg", 0.82);
+    const target = ED.target;
+    const variantId = ED.variantId;
+    closeImgEditor();
+    const hosted = await admHostImage(dataUrl);
+    if (target === "variant") {
+      const v = admVariants.find((x) => x.id === variantId);
+      if (v) { v.img = hosted; admRenderVariants(); }
+    } else {
+      admShowPhoto(hosted);
+    }
+  });
+
   function admShowPhoto(data) {
     admPhotoData = data || "";
     const preview = adm("adm-photo-preview");
@@ -3693,12 +3837,7 @@
     if (!file) return;
     const v = admVariants.find((x) => x.id === input.dataset.vfile);
     if (!v) return;
-    try {
-      v.img = await admHostImage(await admCompressImage(file));
-      admRenderVariants();
-    } catch (err) {
-      alert(err.message);
-    }
+    openImgEditor(file, "variant", input.dataset.vfile);
     input.value = "";
   });
 
@@ -3709,14 +3848,10 @@
     admRenderVariants();
   });
 
-  adm("adm-photo-input").addEventListener("change", async (e) => {
+  adm("adm-photo-input").addEventListener("change", (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    try {
-      admShowPhoto(await admHostImage(await admCompressImage(file)));
-    } catch (err) {
-      alert(err.message);
-    }
+    openImgEditor(file, "product");
     e.target.value = "";
   });
 
