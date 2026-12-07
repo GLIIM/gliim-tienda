@@ -1080,6 +1080,17 @@
   background: var(--fg); color: #fff; border-radius: 999px; padding: 10px 14px;
 }
 .account-cart button.acc-received:hover { background: #2a252e; color: #fff; }
+.acc-order-filters { display: flex; gap: 5px; flex-wrap: wrap; margin: 0 0 10px; }
+.acc-order-filters button {
+  border: 1px solid var(--border); background: var(--surface); color: var(--fg-muted);
+  border-radius: 999px; padding: 6px 10px; font: inherit; font-size: 9px; font-weight: 800;
+  letter-spacing: .05em; text-transform: uppercase; cursor: pointer;
+}
+.acc-order-filters button[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: #fff; }
+.acc-order-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.acc-order-date { font-size: 9.5px; color: var(--fg-muted); font-weight: 600; }
+.acc-order-badges { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0; }
+.acc-order .account-cart-info p { margin: 0 0 3px; }
 .fin-table-wrap { overflow-x: auto; margin-top: 12px; }
 .fin-table { width: 100%; border-collapse: collapse; font-size: 11.5px; min-width: 560px; }
 .fin-table th, .fin-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
@@ -2033,6 +2044,12 @@
 
       <div class="account-block">
         <h3>Mis pedidos</h3>
+        <div class="acc-order-filters" id="acc-order-filters">
+          <button type="button" data-acc-filter="todos" aria-pressed="true">Todos</button>
+          <button type="button" data-acc-filter="porpagar" aria-pressed="false">Por pagar</button>
+          <button type="button" data-acc-filter="proceso" aria-pressed="false">En proceso</button>
+          <button type="button" data-acc-filter="recibidos" aria-pressed="false">Recibidos</button>
+        </div>
         <ul class="account-carts" id="acc-orders"></ul>
         <p class="account-empty" id="acc-orders-empty">No tienes pedidos todavía.</p>
         <button class="cart-btn-ghost" id="acc-orders-clear" type="button">Limpiar pedidos terminados</button>
@@ -5032,6 +5049,7 @@
     saveCheckout();
   }
 
+  let accOrderFilter = "todos";
   function accRenderOrders() {
     const customer = accCurrent();
     const ul = document.getElementById("acc-orders");
@@ -5045,25 +5063,55 @@
             (o.client && normPhone(o.client.phone || "") && normPhone(o.client.phone || "") === normPhone(customer.whatsapp))))
           .sort((a, b) => b.number - a.number)
       : [];
-    document.getElementById("acc-orders-empty").hidden = orders.length > 0;
-    orders.forEach((o) => {
+    const counts = {
+      todos: orders.length,
+      porpagar: orders.filter((o) => o.status === "pending").length,
+      proceso: orders.filter((o) => o.status === "paid" && o.shipping !== "received").length,
+      recibidos: orders.filter((o) => o.shipping === "received").length
+    };
+    const labels = { todos: "Todos", porpagar: "Por pagar", proceso: "En proceso", recibidos: "Recibidos" };
+    document.querySelectorAll("[data-acc-filter]").forEach((b) => {
+      const f = b.dataset.accFilter;
+      b.setAttribute("aria-pressed", f === accOrderFilter ? "true" : "false");
+      b.textContent = labels[f] + (counts[f] ? " (" + counts[f] + ")" : "");
+    });
+    const list = orders.filter((o) => {
+      if (accOrderFilter === "porpagar") return o.status === "pending";
+      if (accOrderFilter === "proceso") return o.status === "paid" && o.shipping !== "received";
+      if (accOrderFilter === "recibidos") return o.shipping === "received";
+      return true;
+    });
+    const empty = document.getElementById("acc-orders-empty");
+    empty.hidden = list.length > 0;
+    empty.textContent = orders.length ? "No hay pedidos en esta sección." : "No tienes pedidos todavía.";
+    list.forEach((o) => {
       const li = document.createElement("li");
-      li.className = "account-cart";
-      const ship = o.shipping === "received" ? "Recibido" : o.shipping === "sent" ? "Enviado" : "En espera";
-      const pay = o.status === "paid" ? "Pagado" : o.status === "returned" ? "Devuelto" : "Pago pendiente";
+      li.className = "account-cart acc-order";
+      const received = o.shipping === "received";
+      const paid = o.status === "paid";
       const cancelable = o.status === "pending" && o.shipping === "pending";
+      const payChip = paid
+        ? '<span class="order-chip paid">Pago: confirmado</span>'
+        : o.status === "returned"
+          ? '<span class="order-chip returned">Pago: devuelto</span>'
+          : '<span class="order-chip pending">Pago: sin confirmar</span>';
+      const shipChip = received
+        ? '<span class="order-chip paid">Entrega: recibida</span>'
+        : paid
+          ? '<span class="order-chip pending">Entrega: en proceso</span>'
+          : '<span class="order-chip neutral">Entrega: en espera</span>';
       li.innerHTML = `
         <div class="account-cart-info">
-          <p><strong>Pedido #${Number(o.number)}</strong> · ${ship} · ${pay}</p>
+          <div class="acc-order-head">
+            <p><strong>Pedido #${Number(o.number)}</strong></p>
+            <span class="acc-order-date">${new Date(o.createdAt).toLocaleDateString("es-VE")}</span>
+          </div>
+          <div class="acc-order-badges">${payChip}${shipChip}</div>
           <p class="account-line">${escHtml((o.items || []).map((i) => i.name + " ×" + i.qty).join(", ").slice(0, 140))}</p>
           <p class="account-line">${usd(o.total)}${o.bcv ? " · " + bsFmt(o.total * o.bcv) : ""}</p>
-          ${o.status === "paid" && o.shipping !== "received"
-            ? `<p class="account-line">Proceso de envío: confirma cuando lo recibas.</p>`
-            : o.status === "pending" && o.shipping !== "received"
-              ? `<p class="account-line">Podrás confirmar la entrega cuando se confirme tu pago.</p>`
-              : ""}
+          ${paid && !received ? `<p class="account-line">Cuando lo tengas en tus manos, confírmalo:</p>` : ""}
           <div class="account-order-actions">
-            ${o.status === "paid" && o.shipping !== "received"
+            ${paid && !received
               ? `<button class="cart-btn-primary acc-received" type="button" data-acc-received="${escHtml(o.id)}">
                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                    Pedido recibido
@@ -5535,6 +5583,13 @@
   document.getElementById("acc-open-cart").addEventListener("click", () => {
     accClose();
     openCart();
+  });
+
+  document.getElementById("acc-order-filters").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-acc-filter]");
+    if (!b) return;
+    accOrderFilter = b.dataset.accFilter;
+    accRenderOrders();
   });
 
   document.getElementById("acc-orders").addEventListener("click", (e) => {
