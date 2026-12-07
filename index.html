@@ -2986,6 +2986,9 @@
     document.getElementById("cart-overlay").hidden = false;
     document.getElementById("cart-drawer").hidden = false;
     document.body.classList.add("cart-open");
+    // Si hay un pedido enviado sin confirmar, se vuelve a mostrar hasta marcarlo recibido.
+    const sent = ORDERS.find((o) => o.id === lastSentOrderId);
+    if (sent && sent.shipping !== "received" && sent.status !== "returned") cartStep = "sent";
     renderCart();
   }
 
