@@ -1073,7 +1073,13 @@
   .order-item .adm-item-actions { display: flex; }
   .order-item .order-action { flex: 1 1 auto; justify-content: center; min-height: 36px; }
 }
-.account-order-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.account-order-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.account-cart button.acc-received {
+  flex: 1 1 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  background: var(--fg); color: #fff; border-radius: 999px; padding: 10px 14px;
+}
+.account-cart button.acc-received:hover { background: #2a252e; color: #fff; }
 .fin-table-wrap { overflow-x: auto; margin-top: 12px; }
 .fin-table { width: 100%; border-collapse: collapse; font-size: 11.5px; min-width: 560px; }
 .fin-table th, .fin-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
@@ -5058,7 +5064,10 @@
               : ""}
           <div class="account-order-actions">
             ${o.status === "paid" && o.shipping !== "received"
-              ? `<button class="cart-btn-ghost" type="button" data-acc-received="${escHtml(o.id)}">Pedido recibido</button>`
+              ? `<button class="cart-btn-primary acc-received" type="button" data-acc-received="${escHtml(o.id)}">
+                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                   Pedido recibido
+                 </button>`
               : ""}
             ${cancelable
               ? `<button class="cart-btn-ghost" type="button" data-acc-cancel="${escHtml(o.id)}">Cancelar pedido</button>`
