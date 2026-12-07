@@ -2564,18 +2564,8 @@
   document.querySelectorAll(".price-toggle button").forEach((btn) => {
     btn.addEventListener("click", () => {
       const tier = btn.dataset.tier;
-      const pieces = cartCount();
-      if (pieces) {
-        const auto = tierFor(pieces);
-        if (tier !== auto) {
-          if (TIER_RANK[tier] > TIER_RANK[auto]) {
-            showToast("Te faltan " + (TIER_MIN[tier] - pieces) + " piezas para " + TIER_LABEL[tier].toLowerCase());
-          } else {
-            showToast("Con " + pieces + " piezas aplica " + TIER_LABEL[auto].toLowerCase());
-          }
-          return;
-        }
-      }
+      // Permite elegir Al detal / Al mayor / Gran mayor manualmente;
+      // la automatización por cantidad se aplica al cambiar el carrito.
       setTier(tier);
     });
   });
@@ -4894,6 +4884,31 @@
       ul.appendChild(li);
     });
   }
+  function accRenderCarts() {
+    const customer = accCurrent();
+    const ul = document.getElementById("acc-carts");
+    const empty = document.getElementById("acc-carts-empty");
+    if (!ul) return;
+    ul.innerHTML = "";
+    const saved = (customer && Array.isArray(customer.carts)) ? customer.carts : [];
+    if (empty) empty.hidden = saved.length > 0;
+    saved.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).forEach((entry) => {
+      const items = Array.isArray(entry.items) ? entry.items : [];
+      const count = items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
+      const when = entry.date ? new Date(entry.date).toLocaleDateString("es-VE") : "";
+      const li = document.createElement("li");
+      li.className = "account-cart";
+      li.innerHTML = `
+        <div class="account-cart-info">
+          <p>${escHtml(entry.label || "Carrito guardado")}</p>
+          <span>${count} ${count === 1 ? "artículo" : "artículos"}${when ? " · " + escHtml(when) : ""}</span>
+        </div>
+        <button type="button" data-acc-use="${escHtml(entry.id)}">Usar</button>
+        <button type="button" data-acc-del="${escHtml(entry.id)}" aria-label="Eliminar carrito guardado">✕</button>
+      `;
+      ul.appendChild(li);
+    });
+  }
   function accRender() {
     const customer = accCurrent();
     document.getElementById("account-activate").hidden = !pendingActivation;
@@ -4925,7 +4940,8 @@
   }
 
   function accOpen() {
-    accRender();
+    // Mostrar el panel aunque un render parcial falle (no dejar el botón sin respuesta).
+    try { accRender(); } catch (e) { console.error("GLIIM accRender:", e); }
     document.getElementById("account-overlay").hidden = false;
     document.getElementById("account-modal").hidden = false;
     document.body.classList.add("cart-open");
