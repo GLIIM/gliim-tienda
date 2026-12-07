@@ -2602,6 +2602,7 @@
   const productGrid = document.getElementById("product-grid");
   const countEl = document.getElementById("collection-count");
   const searchInput = document.getElementById("search-input");
+  let searchQuery = "";
 
   // Cantidad en el carrito (seguro aunque el carrito aún no esté inicializado).
   function qtyInCart(id) {
@@ -2660,7 +2661,7 @@
   }
 
   function applyFilters() {
-    const q = searchInput.value.trim().toLowerCase();
+    const q = String(searchQuery || "").trim().toLowerCase();
     let list = PRODUCTS;
     if (activeCategory !== "Todos") {
       list = list.filter(p => p.category === activeCategory);
@@ -2848,7 +2849,13 @@
   loadCatalog();
   applyFilters();
 
-  searchInput.addEventListener("input", applyFilters);
+  searchInput.addEventListener("input", () => { searchQuery = searchInput.value; applyFilters(); });
+  // El navegador puede autocompletar el usuario guardado: se limpia y NUNCA filtra solo.
+  const clearAutofillSearch = () => {
+    if (!searchQuery && document.activeElement !== searchInput) searchInput.value = "";
+  };
+  setTimeout(clearAutofillSearch, 400);
+  window.addEventListener("pageshow", clearAutofillSearch);
 
   /* ====================== CARRITO ====================== */
   const CART_KEY = "gliim_cart_v1";
@@ -3768,7 +3775,11 @@
         const fd = new FormData();
         fd.append("key", cpKey);
         fd.append("image", blob, "foto.jpg");
-        const res = await fetch(cpUrl, { method: "POST", body: fd });
+const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 45000);
+        let res;
+        try { res = await fetch(cpUrl, { method: "POST", body: fd, signal: ctrl.signal }); }
+        finally { clearTimeout(timer); }
         const json = await res.json();
         if (json && json.success && json.url) return json.url;
       } catch (e) {
@@ -4711,31 +4722,55 @@ function admFillCategories(selected) {
 
   adm("adm-imgbb-migrate").addEventListener("click", async () => {
     const status = adm("adm-imgbb-status");
-    if (!admImgbbKey()) { status.textContent = "Primero guarda tu clave de imgbb."; return; }
-    let total = 0;
-    admProducts.forEach((p) => {
-      if (/^data:image/.test(p.img || "")) total += 1;
-      (p.variants || []).forEach((v) => { if (/^data:image/.test(v.img || "")) total += 1; });
-    });
-    if (!total) { status.textContent = "No hay fotos locales para subir."; return; }
-    let done = 0;
-    for (const p of admProducts) {
-      if (/^data:image/.test(p.img || "")) {
-        status.textContent = "Subiendo " + (done + 1) + " de " + total + "…";
-        p.img = await admHostImage(p.img);
-        done += 1;
-      }
-      for (const v of p.variants || []) {
-        if (/^data:image/.test(v.img || "")) {
-          status.textContent = "Subiendo " + (done + 1) + " de " + total + "…";
-          v.img = await admHostImage(v.img);
-          done += 1;
-        }
-      }
-      admSave();
+    const cpUrl = localStorage.getItem(CPANEL_UPLOAD_STORE) || "";
+    const cpKey = localStorage.getItem(CPANEL_KEY_STORE) || "";
+    if (!(cpUrl && cpKey) && !admImgbbKey()) {
+      status.textContent = "Configura primero el hospedaje de fotos (cPanel o imgbb).";
+      return;
     }
+    const slots = [];
+    admProducts.forEach((p) => {
+      if (/^data:image/.test(p.img || "")) slots.push({ set: (v) => (p.img = v), get: () => p.img });
+      (p.variants || []).forEach((v) => {
+        if (/^data:image/.test(v.img || "")) slots.push({ set: (x) => (v.img = x), get: () => v.img });
+      });
+    });
+    if (!slots.length) {
+      status.textContent = "No hay fotos locales para subir.";
+      return;
+    }
+    let hosted = 0, local = 0;
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i];
+      status.textContent = "Subiendo " + (i + 1) + " de " + slots.length + " (hospedadas " + hosted + " Â· locales " + local + ")...";
+      let url = await admHostImage(slot.get());
+      if (/^data:image/.test(url)) url = await admHostImage(slot.get()); // reintento
+      if (/^data:image/.test(url)) {
+        // Ultimo recurso: comprimir para que el catalogo quepa en el telefono.
+        try { url = await admCompressImage(dataUrlToBlob(slot.get()), 600, 0.65); } catch (e) {}
+      }
+      slot.set(url);
+      if (/^data:image/.test(url)) local += 1; else hosted += 1;
+      admSave(); // guarda tras CADA foto: nunca se pierde el progreso
+    }
+    // Fotos del inicio (portada) tambien al hospedaje.
+    try {
+      const h = loadHome();
+      let changedHome = false;
+      for (let k = 0; k < (h.collage || []).length; k++) {
+        if (!/^data:image/.test(h.collage[k] || "")) continue;
+        status.textContent = "Subiendo fotos del inicio...";
+        let u = await admHostImage(h.collage[k]);
+        if (/^data:image/.test(u)) u = await admHostImage(h.collage[k]);
+        if (/^data:image/.test(u)) { try { u = await admCompressImage(dataUrlToBlob(h.collage[k]), 600, 0.65); } catch (e) {} }
+        h.collage[k] = u;
+        changedHome = true;
+      }
+      if (changedHome) { localStorage.setItem(HOME_KEY, JSON.stringify(h)); applyHome(); }
+    } catch (e) {}
     admRefreshShop();
-    status.textContent = "Listo: " + done + " foto(s) subidas a imgbb.";
+    status.textContent = "Listo: " + hosted + " foto(s) al hospedaje" +
+      (local ? " Â· " + local + " comprimida(s) local(es) porque no se pudo subir." : ".");
   });
 
   adm("adm-export").addEventListener("click", () => {
@@ -6108,7 +6143,14 @@ function admFillCategories(selected) {
             const merged = syncMerge(key, incoming);
             if (merged === localStorage.getItem(key)) return;
             SYNC_MUTE = true;
-            try { localStorage.setItem(key, merged); } finally { SYNC_MUTE = false; }
+            let stored = true;
+            try { localStorage.setItem(key, merged); }
+            catch (e) { stored = false; }
+            finally { SYNC_MUTE = false; }
+            if (!stored) {
+              showToast("Memoria del telÃ©fono llena: libera espacio o sube las fotos al hospedaje.");
+              return;
+            }
             if (merged !== incoming) syncUpload(key, merged);
             syncApply(key);
           }, (err) => console.warn("GLIIM sync:", err.message)));
