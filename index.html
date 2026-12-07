@@ -60,6 +60,8 @@
     overflow-x: clip;
   }
   button { font-family: inherit; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   a { color: inherit; }
   img, svg { display: block; }
   .container { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
@@ -387,7 +389,7 @@
     text-transform: uppercase;
   }
   .product-add {
-    margin-top: 8px;
+    margin-top: 8px; min-height: 38px;
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     border: 1px solid var(--fg); background: transparent; color: var(--fg);
     border-radius: 999px; padding: 9px 12px;
@@ -525,7 +527,7 @@
     border: 1px solid var(--border); border-radius: 999px; padding: 2px;
   }
   .cart-qty button {
-    width: 26px; height: 26px; border: 0; border-radius: 50%;
+    width: 32px; height: 32px; border: 0; border-radius: 50%;
     background: transparent; color: var(--fg); cursor: pointer;
     font-size: 15px; line-height: 1;
     display: flex; align-items: center; justify-content: center;
@@ -706,7 +708,7 @@
   }
   .model-add {
     margin-top: auto; border: 1px solid var(--fg); background: transparent; color: var(--fg);
-    border-radius: 999px; padding: 7px 10px;
+    border-radius: 999px; padding: 9px 12px; min-height: 36px;
     font-size: 9px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
   }
   .model-add:hover { background: var(--brand); border-color: var(--brand); }
@@ -1618,7 +1620,7 @@
             <input id="adm-imgbb-key" type="password" placeholder="Clave API de imgbb" autocomplete="off" style="flex: 1" />
             <button class="adm-btn-primary" id="adm-imgbb-save" type="button">Guardar</button>
           </div>
-          <button class="adm-btn-ghost" id="adm-imgbb-migrate" type="button" style="margin-top: 10px; align-self: flex-start">Subir fotos existentes a imgbb</button>
+          <button class="adm-btn-ghost" id="adm-imgbb-migrate" type="button" style="margin-top: 10px; align-self: flex-start">Subir fotos existentes al hospedaje</button>
           <p class="adm-hint" id="adm-imgbb-status"></p>
         </section>
 
@@ -1881,7 +1883,7 @@
     <figcaption class="zoom-caption" id="zoom-caption"></figcaption>
   </figure>
 </div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- Firebase (tiempo real). Si no carga, la tienda sigue funcionando localmente. -->
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" nonce="gliim2026"></script>
@@ -2229,6 +2231,12 @@
   const countEl = document.getElementById("collection-count");
   const searchInput = document.getElementById("search-input");
 
+  // Cantidad en el carrito (seguro aunque el carrito aún no esté inicializado).
+  function qtyInCart(id) {
+    try { return cart.filter((c) => c.id === id).reduce((n, c) => n + c.qty, 0); }
+    catch (e) { return 0; }
+  }
+
   function renderProducts(list) {
     productGrid.innerHTML = "";
     countEl.textContent = list.length + (list.length === 1 ? " producto" : " productos");
@@ -2246,6 +2254,9 @@
     list.forEach((p, i) => {
       const card = document.createElement("article");
       card.className = "product-card" + (p.soldOut ? " is-soldout" : "");
+      const inCart = qtyInCart(p.id);
+      const avail = availableFor(p);
+      const maxed = avail != null && inCart >= avail;
       card.innerHTML = `
         ${mediaMarkup(i, p)}
         <div class="product-body">
@@ -2263,9 +2274,9 @@
             ? `<button class="product-add" type="button" data-models="${esc(p.id)}" ${p.soldOut ? "disabled" : ""}>${p.soldOut ? "Agotado" : "Ver modelos (" + p.variants.length + ")"}</button>`
             : p.soldOut
               ? `<button class="product-add" type="button" disabled>Agotado</button>`
-              : `<button class="product-add" type="button" data-add="${esc(p.id)}">
+              : `<button class="product-add" type="button" data-add="${esc(p.id)}" ${maxed ? "disabled" : ""} aria-label="${maxed ? "Ya tienes el inventario disponible en el carrito" : "Agregar " + esc(p.name) + " al carrito"}">
                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                   Agregar<span class="add-long"> al carrito</span>
+                   <span class="add-label">${maxed ? "En carrito (" + inCart + ")" : "Agregar" + (inCart ? " (" + inCart + ")" : "")}</span><span class="add-long"> al carrito</span>
                  </button>`}
         </div>`;
       productGrid.appendChild(card);
@@ -2501,9 +2512,17 @@
     saveCart();
     syncTierWithCart();
     renderCart();
+    // refresca el botón de la tarjeta sin re-renderizar todo el catálogo
+    const newQty = inCart + 1;
+    const maxed = avail != null && newQty >= avail;
+    document.querySelectorAll('[data-add="' + id + '"]').forEach((btn) => {
+      btn.disabled = maxed;
+      const label = btn.querySelector(".add-label");
+      if (label) label.textContent = maxed ? "En carrito (" + newQty + ")" : "Agregar (" + newQty + ")";
+    });
     const modelsModal = document.getElementById("models-modal");
     if (modelsModal && !modelsModal.hidden && lastModelsPid) openModels(lastModelsPid);
-    showToast("Agregado · " + (avail != null ? "disponibles " + avail + " · " : "") + "quieres " + (inCart + 1));
+    showToast("Agregado · " + (avail != null ? "disponibles " + avail + " · " : "") + "quieres " + newQty);
   }
 
   let undoState = null;
@@ -2632,13 +2651,14 @@
                         ${bcvRate ? `<span class="cart-line-bs">${bsFmt(activeUnit(p) * it.qty * bcvRate)}</span>` : ""}
                       </div>
                     </div>
-                    <p class="cart-item-meta">${p.variantName ? esc(p.variantName) + " · " : ""}${usd(activeUnit(p))} c/u${(() => { const av = availableForLine(p); return av != null ? " · Disponibles " + av : ""; })()} · Quieres ${it.qty}</p>
+                    ${(() => { const av = availableForLine(p); const maxed = av != null && it.qty >= av; return `
+                    <p class="cart-item-meta">${p.variantName ? esc(p.variantName) + " · " : ""}${usd(activeUnit(p))} c/u${av != null ? " · Disponibles " + av : ""} · Quieres ${it.qty}</p>
                     <div class="cart-line-bottom">
                       <div class="cart-qty">
-                        <button type="button" data-cart-minus="${esc(it.id)}" aria-label="Quitar una unidad">−</button>
+                        <button type="button" data-cart-minus="${esc(it.id)}" aria-label="Quitar una unidad">-</button>
                         <span>${it.qty}</span>
-                        <button type="button" data-cart-plus="${esc(it.id)}" aria-label="Agregar una unidad">+</button>
-                      </div>
+                        <button type="button" data-cart-plus="${esc(it.id)}" aria-label="Agregar una unidad" ${maxed ? "disabled" : ""}>+</button>
+                      </div>`; })()}
                       <button type="button" class="cart-remove" data-cart-remove="${esc(it.id)}" aria-label="Eliminar ${esc(p.name)}">
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                         Eliminar
@@ -2778,6 +2798,8 @@
     document.getElementById("models-body").innerHTML = p.variants.map((v) => {
       const avail = availableFor(p, v);
       const out = v.soldOut || avail === 0;
+      const inCart = qtyInCart(p.id + "::" + v.id);
+      const maxed = avail != null && inCart >= avail;
       return `
       <div class="model-card ${out ? "is-soldout" : ""}">
         <div class="model-thumb">${v.img ? `<img src="${esc(v.img)}" alt="${esc(v.name)}" loading="lazy" />` : esc(v.name.slice(0, 1).toUpperCase())}</div>
@@ -2785,10 +2807,12 @@
         ${v.code ? `<p class="model-code">#${esc(v.code)}</p>` : ""}
         <p class="model-price">${usd(activeUnit(v))}</p>
         ${tierChipsHtml(v)}
-        ${(() => { const inCart = cart.filter((c) => c.id === p.id + "::" + v.id).reduce((n, c) => n + c.qty, 0); const txt = (avail != null ? (out ? "Agotado" : "Disponibles " + avail) : "") + (inCart ? " · Quieres " + inCart : ""); return txt ? `<p class="model-code">${txt.trim()}</p>` : ""; })()}
+        ${(() => { const txt = (avail != null ? (out ? "Agotado" : "Disponibles " + avail) : "") + (inCart ? " · Quieres " + inCart : ""); return txt ? `<p class="model-code">${txt.trim()}</p>` : ""; })()}
         ${out
           ? `<button class="model-add" type="button" disabled>Agotado</button>`
-          : `<button class="model-add" type="button" data-add="${esc(p.id)}::${esc(v.id)}">Agregar</button>`}
+          : maxed
+            ? `<button class="model-add" type="button" disabled>En carrito (${inCart})</button>`
+            : `<button class="model-add" type="button" data-add="${esc(p.id)}::${esc(v.id)}">Agregar${inCart ? " (" + inCart + ")" : ""}</button>`}
       </div>`;
     }).join("");
     document.getElementById("models-overlay").hidden = false;
