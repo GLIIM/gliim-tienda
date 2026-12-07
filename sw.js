@@ -1,6 +1,7 @@
-// GLIIM Service Worker: app/web siempre intenta traer lo nuevo.
-// Cache API queda solo como respaldo offline; no sirve versiones viejas con internet.
-const CACHE = "gliim-v7";
+// GLIIM Service Worker: app/web siempre trae lo nuevo.
+// Cache solo como respaldo offline; la navegacion evita el CDN viejo con una URL unica.
+const CACHE = "gliim-v8";
+const OFFLINE_URL = self.registration.scope;
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
@@ -21,15 +22,11 @@ self.addEventListener("message", (e) => {
   }
 });
 
-function networkNoStore(req) {
-  return fetch(req, { cache: "no-store" });
-}
-
-function cacheCopy(req, res) {
+function cachePut(key, res) {
   try {
     if (!res || !res.ok || (res.type && res.type !== "basic")) return;
     const copy = res.clone();
-    caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+    caches.open(CACHE).then((c) => c.put(key, copy)).catch(() => {});
   } catch (e) {}
 }
 
@@ -40,19 +37,22 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== self.location.origin) return; // Firebase, fuentes, etc. van directo a la red
 
   if (req.mode === "navigate") {
-    // Siempre red primero con no-store; cached solo si no hay internet.
+    // URL unica en cada navegacion: evita la cache del CDN y del navegador.
+    const fresh = new URL(req.url);
+    fresh.searchParams.set("_sw", Date.now().toString());
     e.respondWith(
-      networkNoStore(req)
-        .then((res) => { cacheCopy(req, res); return res; })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match("./index.html")))
+      fetch(fresh.toString(), { cache: "no-store", credentials: "same-origin" })
+        .then((res) => { cachePut(OFFLINE_URL, res); return res; })
+        .catch(() => caches.match(OFFLINE_URL, { ignoreSearch: true })
+          .then((hit) => hit || caches.match(req, { ignoreSearch: true })))
     );
     return;
   }
 
-  // Otros archivos propios también red primero; offline usa la copia.
+  // Otros archivos propios: red primero; offline usa la copia.
   e.respondWith(
-    networkNoStore(req)
-      .then((res) => { cacheCopy(req, res); return res; })
+    fetch(req, { cache: "no-store" })
+      .then((res) => { cachePut(req, res); return res; })
       .catch(() => caches.match(req))
   );
 });

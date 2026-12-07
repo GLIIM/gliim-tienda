@@ -1951,13 +1951,13 @@
         <div class="abono-summary" id="abono-summary"></div>
         <p class="abono-warn">Si no completas el pago dentro del plazo, la inicial no se devuelve y los productos vuelven al stock.</p>
       </div>
-      <label class="co-field"><span>Nombre de quien recibe</span><input id="co-name" type="text" autocomplete="given-name" /></label>
+      <label class="co-field"><span>Nombre de quien recibe</span><input id="co-name" type="text" autocomplete="given-name" maxlength="60" /></label>
       <div class="co-row2">
-        <label class="co-field"><span>Apellido</span><input id="co-last" type="text" autocomplete="family-name" /></label>
-        <label class="co-field"><span>Cédula</span><input id="co-cedula" type="text" inputmode="numeric" placeholder="V-12345678" /></label>
+        <label class="co-field"><span>Apellido</span><input id="co-last" type="text" autocomplete="family-name" maxlength="60" /></label>
+        <label class="co-field"><span>Cédula</span><input id="co-cedula" type="text" inputmode="numeric" placeholder="V-12345678" maxlength="15" /></label>
       </div>
-      <label class="co-field"><span>Teléfono</span><input id="co-phone" type="tel" inputmode="tel" autocomplete="tel" /></label>
-      <label class="co-field"><span>Dirección de envío o entrega</span><input id="co-location" type="text" placeholder="Dirección de entrega" autocomplete="street-address" /></label>
+      <label class="co-field"><span>Teléfono</span><input id="co-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" /></label>
+      <label class="co-field"><span>Dirección de envío o entrega</span><input id="co-location" type="text" placeholder="Dirección de entrega" autocomplete="street-address" maxlength="160" /></label>
       <p class="co-info">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:2px"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
         Verifica bien tu dirección: es donde entregaremos tu pedido.
@@ -1972,13 +1972,13 @@
         <select id="co-agency"><option>MRW</option><option>ZOOM</option><option>LAE</option></select>
       </label>
       <label class="co-field" id="co-agency-code-wrap" hidden><span>Código de agencia <em>opcional</em></span>
-        <input id="co-agency-code" type="text" placeholder="Ej: 0123" autocomplete="off" />
+        <input id="co-agency-code" type="text" placeholder="Ej: 0123" autocomplete="off" maxlength="20" />
       </label>
       <label class="co-field" id="co-agency-address-wrap" hidden><span>Dirección de la agencia donde recibirás</span>
-        <input id="co-agency-address" type="text" placeholder="Dirección de la agencia" autocomplete="off" />
+        <input id="co-agency-address" type="text" placeholder="Dirección de la agencia" autocomplete="off" maxlength="160" />
       </label>
       <label class="co-field"><span>Nota para el pedido <em>opcional</em></span>
-        <input id="co-note" type="text" placeholder="Ej: entregar el sábado" />
+        <input id="co-note" type="text" placeholder="Ej: entregar el sábado" maxlength="200" />
       </label>
       <p class="co-info">El método de pago te lo enviaremos por WhatsApp al confirmar el pedido.</p>
       <p class="cart-error" id="cart-error" hidden></p>
@@ -2272,7 +2272,7 @@
   function loadSaved() {
     try {
       const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-      return Array.isArray(list) ? list : [];
+      return Array.isArray(list) ? list.filter((p) => p && !p.demo) : [];
     } catch (e) { return []; }
   }
 
@@ -2308,6 +2308,8 @@
 
   function seedDemoProducts() {
     if (localStorage.getItem(SEED_KEY)) return;
+    // Tienda real: sin productos de demostración salvo ?demo=1.
+    if (!location.search.includes("demo=1")) return;
     if (loadSaved().length === 0) {
       const seeded = DEMO_PRODUCTS.map((p, i) => {
         const code = String(443 + i);
@@ -2386,7 +2388,7 @@
     bcvRate = parseFloat(String(localStorage.getItem(BCV_KEY) || "").replace(",", ".")) || 0;
     SAVED = loadSaved();
     HAS_SAVED = SAVED.length > 0;
-    const fallback = localStorage.getItem(SEED_KEY) ? [] : DEMO_PRODUCTS;
+    const fallback = location.search.includes("demo=1") && !localStorage.getItem(SEED_KEY) ? DEMO_PRODUCTS : [];
     PRODUCTS = (HAS_SAVED ? SAVED : fallback).map((p, i) => toShopProduct(p, i));
     // Si el inventario (menos lo reservado) llegó a 0, se muestra agotado.
     PRODUCTS.forEach((p) => {
@@ -2785,7 +2787,7 @@
         m.revenue += Number(o.total) || 0;
         m.revenueBs += (Number(o.total) || 0) * (Number(o.bcv) || 0);
         (o.items || []).forEach((i) => (m.units += Number(i.qty) || 0));
-      } else if (o.status === "returned") {
+      } else if (o.status === "returned" || o.expired) {
         m.returned += 1;
       } else {
         m.pending += 1;
@@ -3343,6 +3345,24 @@
     if (!c.name || !c.cedula || !c.phone || !c.location) {
       err.textContent = "Completa tus datos antes de enviar."; err.hidden = false; cartStep = "data"; renderCart(); return;
     }
+    // Revalidar inventario antes de reservar.
+    const bad = items.find((it) => {
+      const p = PRODUCTS.find((x) => x.id === it.line.productId);
+      if (!p) return true;
+      const v = it.line.variantId ? (p.variants || []).find((x) => x.id === it.line.variantId) : null;
+      const avail = availableFor(p, v);
+      return avail != null && it.qty > avail;
+    });
+    if (bad) {
+      const p = PRODUCTS.find((x) => x.id === bad.line.productId);
+      const v = bad.line.variantId ? (p.variants || []).find((x) => x.id === bad.line.variantId) : null;
+      const avail = availableFor(p, v);
+      err.textContent = bad.line.name + ": solo hay " + avail + " disponible(s). Ajusta tu carrito.";
+      err.hidden = false;
+      pruneCart();
+      renderCart();
+      return;
+    }
     const check = document.getElementById("confirm-address-check");
     if (!check || !check.checked) { err.textContent = "Confirma que tu dirección es correcta."; err.hidden = false; return; }
     const orderNumber = await nextOrderNumberAsync();
@@ -3515,17 +3535,18 @@
     r.addEventListener("change", updateAbonoBox));
 
   function clientData() {
+    const clip = (id, max) => String(document.getElementById(id).value || "").trim().slice(0, max);
     return {
-      name: document.getElementById("co-name").value.trim(),
-      last: document.getElementById("co-last").value.trim(),
-      cedula: document.getElementById("co-cedula").value.trim(),
-      phone: document.getElementById("co-phone").value.trim(),
-      location: document.getElementById("co-location").value.trim(),
+      name: clip("co-name", 60),
+      last: clip("co-last", 60),
+      cedula: clip("co-cedula", 15),
+      phone: clip("co-phone", 20),
+      location: clip("co-location", 160),
       delivery: document.getElementById("co-delivery").value,
       agency: document.getElementById("co-agency").value,
-      agencyCode: document.getElementById("co-agency-code").value.trim(),
-      agencyAddress: document.getElementById("co-agency-address").value.trim(),
-      note: document.getElementById("co-note").value.trim(),
+      agencyCode: clip("co-agency-code", 20),
+      agencyAddress: clip("co-agency-address", 160),
+      note: clip("co-note", 200),
       payMethod: (document.querySelector('input[name="pay-method"]:checked') || {}).value || "contado",
       abonoDays: Number((document.querySelector('input[name="abono-days"]:checked') || {}).value || 0)
     };
@@ -3944,15 +3965,15 @@
   }
 
   function admOrderChips(o) {
-    const expired = !!o.expired || (o.payMethod === "abono" && o.status === "pending" && o.initialPaid && o.dueAt && Date.now() > new Date(o.dueAt).getTime());
+    const expired = !!o.expired || abonoExpired(o);
     const pay = o.status === "paid"
       ? '<span class="order-chip paid">Pago: completado</span>'
       : expired
         ? '<span class="order-chip returned">Abono: vencido</span>'
-        : (o.payMethod === "abono" && o.initialPaid)
-          ? '<span class="order-chip pending">Abono: inicial pagada</span>'
-          : o.status === "returned"
-            ? '<span class="order-chip returned">Pago: devuelto</span>'
+        : o.status === "returned"
+          ? '<span class="order-chip returned">Pago: devuelto</span>'
+          : (o.payMethod === "abono" && o.initialPaid)
+            ? '<span class="order-chip pending">Abono: inicial pagada</span>'
             : '<span class="order-chip pending">Pago: sin confirmar</span>';
     const ship = o.shipping === "received"
       ? '<span class="order-chip paid">Entrega: recibida</span>'
@@ -3988,9 +4009,7 @@
     });
     if (changed) {
       saveOrders();
-      renderAllCategories();
-      applyFilters();
-      renderCart();
+      admRefreshShop();
     }
     const paid = ORDERS.filter((o) => o.status === "paid");
     const pending = ORDERS.filter((o) => o.status === "pending" && !o.expired);
@@ -4040,8 +4059,8 @@ function admRenderFinance() {
     const revenue = paidOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
     const units = paidOrders.reduce((s, o) => s + (o.items || []).reduce((x, i) => x + Number(i.qty || 0), 0), 0);
     const avg = paidOrders.length ? revenue / paidOrders.length : 0;
-    const pendingTotal = ORDERS.filter((o) => o.status === "pending").reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const returnedTotal = ORDERS.filter((o) => o.status === "returned").reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const pendingTotal = ORDERS.filter((o) => o.status === "pending" && !o.expired).reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const returnedTotal = ORDERS.filter((o) => o.status === "returned" || o.expired).reduce((s, o) => s + (Number(o.total) || 0), 0);
     const cards = `<div class="order-stats">
       <div class="order-stat"><span>Ingresos (pagado)</span><strong>${admMoney(revenue)}</strong></div>
       <div class="order-stat"><span>Pedidos pagados</span><strong>${paidOrders.length}</strong></div>
@@ -4139,7 +4158,7 @@ function admRenderFinance() {
     if (!admPanel.hidden) admClose();
   });
 
-    adm("adm-orders").addEventListener("click", (e) => {
+    adm("adm-orders").addEventListener("click", async (e) => {
     const initialBtn = e.target.closest("[data-order-initial]");
     if (initialBtn) {
       const o = ORDERS.find((x) => x.id === initialBtn.dataset.orderInitial);
@@ -4154,7 +4173,7 @@ function admRenderFinance() {
       saveOrders();
       admRenderOrders();
       admRenderFinance();
-      renderAllCategories();
+      admRefreshShop();
       showToast("Inicial confirmada para pedido #" + o.number);
       return;
     }
@@ -4170,7 +4189,7 @@ function admRenderFinance() {
       saveOrders();
       admRenderOrders();
       admRenderFinance();
-      renderAllCategories();
+      admRefreshShop();
       showToast("Pedido #" + o.number + " marcado como pago completado");
       return;
     }
@@ -4180,8 +4199,8 @@ function admRenderFinance() {
       if (!o || (o.status !== "pending" && o.status !== "paid")) return;
       const wasPaid = o.status === "paid";
       const okMsg = wasPaid
-        ? "Â¿Marcar devoluciÃ³n del pedido #" + o.number + "? El inventario pagado regresarÃ¡ al stock."
-        : "Â¿Marcar devoluciÃ³n/cancelaciÃ³n del pedido #" + o.number + "? El stock reservado se liberarÃ¡.";
+        ? "¿Marcar devolución del pedido #" + o.number + "? El inventario pagado regresará al stock."
+        : "¿Marcar devolución/cancelación del pedido #" + o.number + "? El stock reservado se liberará.";
       if (!confirm(okMsg)) return;
       if (wasPaid) (o.items || []).forEach((i) => adjustStock(i, i.qty));
       o.status = "returned";
@@ -4190,10 +4209,8 @@ function admRenderFinance() {
       saveOrders();
       admRenderOrders();
       admRenderFinance();
-      renderAllCategories();
-      applyFilters();
-      renderCart();
-      showToast("Pedido #" + o.number + " marcado como devoluciÃ³n");
+      admRefreshShop();
+      showToast("Pedido #" + o.number + " marcado como devolución");
       return;
     }
     const delBtn = e.target.closest("[data-order-delete]");
@@ -4205,8 +4222,14 @@ function admRenderFinance() {
         return;
       }
       if (!confirm("¿Eliminar definitivamente el pedido #" + o.number + "?")) return;
-      ORDERS = ORDERS.filter((x) => x.id !== o.id);
+      const delId = o.id;
+      ORDERS = ORDERS.filter((x) => x.id !== delId);
+      if (typeof remoteOrders !== "undefined") remoteOrders.delete(delId);
       saveOrders();
+      if (typeof FB_DB !== "undefined" && FB_DB && typeof firebase !== "undefined" && firebase.auth().currentUser) {
+        try { await FB_DB.collection(ORDERS_COL).doc(delId).delete(); }
+        catch (err) { console.warn("GLIIM eliminar pedido:", err.code || err.message); }
+      }
       admRenderOrders();
       admRenderFinance();
       showToast("Pedido #" + o.number + " eliminado");
@@ -5329,14 +5352,10 @@ function admFillCategories(selected) {
           .sort((a, b) => b.number - a.number)
       : [];
     // auto-marcar vencidos de abono (solo visual/local; admin también lo marca)
-    orders.forEach((o) => {
-      if (o.payMethod === "abono" && o.status === "pending" && o.initialPaid && !o.expired && o.dueAt && Date.now() > new Date(o.dueAt).getTime()) {
-        o.expired = true; o.expiredAt = new Date().toISOString(); o.stockHeld = false;
-      }
-    });
+
     const counts = {
       todos: orders.length,
-      porpagar: orders.filter((o) => o.status === "pending" && !o.expired).length,
+      porpagar: orders.filter((o) => o.status === "pending" && !abonoExpired(o)).length,
       proceso: orders.filter((o) => o.status === "paid" && o.shipping !== "received").length,
       recibidos: orders.filter((o) => o.shipping === "received").length
     };
@@ -5347,7 +5366,7 @@ function admFillCategories(selected) {
       b.textContent = labels[f] + (counts[f] ? " (" + counts[f] + ")" : "");
     });
     const list = orders.filter((o) => {
-      if (accOrderFilter === "porpagar") return o.status === "pending" && !o.expired;
+      if (accOrderFilter === "porpagar") return o.status === "pending" && !abonoExpired(o);
       if (accOrderFilter === "proceso") return o.status === "paid" && o.shipping !== "received";
       if (accOrderFilter === "recibidos") return o.shipping === "received";
       return true;
@@ -5361,16 +5380,16 @@ function admFillCategories(selected) {
       const received = o.shipping === "received";
       const paid = o.status === "paid";
       const isAbono = o.payMethod === "abono";
-      const expired = !!o.expired || (isAbono && o.status === "pending" && o.initialPaid && o.dueAt && Date.now() > new Date(o.dueAt).getTime());
+      const expired = !!o.expired || abonoExpired(o);
       const cancelable = o.status === "pending" && !expired && !o.initialPaid;
       const payChip = paid
         ? '<span class="order-chip paid">Pago: completado</span>'
         : expired
           ? '<span class="order-chip returned">Abono vencido</span>'
-          : (isAbono && o.initialPaid)
-            ? '<span class="order-chip pending">Inicial pagada</span>'
-            : o.status === "returned"
-              ? '<span class="order-chip returned">Pago: devuelto</span>'
+          : o.status === "returned"
+            ? '<span class="order-chip returned">Pago: devuelto</span>'
+            : (isAbono && o.initialPaid)
+              ? '<span class="order-chip pending">Inicial pagada</span>'
               : '<span class="order-chip pending">Pago: pendiente</span>';
       const shipChip = received
         ? '<span class="order-chip paid">Entrega: recibida</span>'
@@ -5641,6 +5660,10 @@ function admFillCategories(selected) {
       }
       cust.firebaseUid = u.uid;
       accUpdate(cust);
+      if (cust.activated === false) {
+        accShowActivation(cust, "Confirma tu correo con el código que enviamos a " + cust.email + ".");
+        return;
+      }
       document.getElementById("account-login-form").reset();
       localStorage.setItem(CUSTOMER_SESSION, cust.id); // siempre guardada
       sessionStorage.removeItem(CUSTOMER_SESSION);
@@ -5685,19 +5708,20 @@ function admFillCategories(selected) {
     const p1 = document.getElementById("acc-new-pass").value;
     const p2 = document.getElementById("acc-new-pass2").value;
     document.getElementById("acc-pass-error").hidden = true;
-    if (p1.length < 8) return accErr("acc-pass-error", "La contraseÃ±a debe tener al menos 8 caracteres.");
-    if (p1 !== p2) return accErr("acc-pass-error", "Las contraseÃ±as no coinciden.");
+    if (p1.length < 8) return accErr("acc-pass-error", "La contraseña debe tener al menos 8 caracteres.");
+    if (p1 !== p2) return accErr("acc-pass-error", "Las contraseñas no coinciden.");
     try {
-      // Cuentas reales Firebase: cambiar tambiÃ©n la contraseÃ±a de inicio de sesiÃ³n.
-      if (typeof firebase !== "undefined" && firebase.auth && firebase.auth().currentUser) {
-        await firebase.auth().currentUser.updatePassword(p1);
+      // Cuentas reales Firebase: cambiar también la contraseña de inicio de sesión.
+      const cu = (typeof firebase !== "undefined" && firebase.auth) ? firebase.auth().currentUser : null;
+      if (cu && !cu.isAnonymous && String(cu.email || "").toLowerCase() === String(customer.email || "").toLowerCase()) {
+        await cu.updatePassword(p1);
       }
       Object.assign(customer, await accMakeHash(p1));
       accUpdate(customer);
       document.getElementById("account-pass-form").reset();
-      showToast("ContraseÃ±a actualizada");
+      showToast("Contraseña actualizada");
     } catch (err) {
-      accErr("acc-pass-error", "No se pudo cambiar: " + (err.message || err.code || "Vuelve a iniciar sesiÃ³n"));
+      accErr("acc-pass-error", "No se pudo cambiar: " + (err.message || err.code || "Vuelve a iniciar sesión"));
     }
   });
 
@@ -5765,19 +5789,19 @@ function admFillCategories(selected) {
     document.getElementById("rec-sent").hidden = true;
     const customer = accCustomers().find((c) =>
       String(c.email || "").toLowerCase() === email);
-    // Cuenta real Firebase: recuperar la contraseÃ±a de inicio de sesiÃ³n (no solo la local).
+    // Cuenta real Firebase: recuperar la contraseña de inicio de sesión (no solo la local).
     if (customer && customer.firebaseUid && typeof firebase !== "undefined" && firebase.auth && firebase.apps && firebase.apps.length) {
       try {
         await firebase.auth().sendPasswordResetEmail(customer.email || email);
         const sent = document.getElementById("rec-sent");
-        sent.textContent = "Te enviamos un enlace para cambiar tu contraseÃ±a a " + email + ". Revisa tambiÃ©n Spam o Correo no deseado.";
+        sent.textContent = "Te enviamos un enlace para cambiar tu contraseña a " + email + ". Revisa también Spam o Correo no deseado.";
         sent.hidden = false;
         return;
       } catch (e) {
         if (e && (e.code === "auth/user-not-found" || e.code === "auth/invalid-email")) {
           return accErr("rec-error", "No encontramos una cuenta con ese correo.");
         }
-        return accErr("rec-error", "No pudimos enviar la recuperaciÃ³n. Revisa tu conexiÃ³n e intÃ©ntalo de nuevo.");
+        return accErr("rec-error", "No pudimos enviar la recuperación. Revisa tu conexión e inténtalo de nuevo.");
       }
     }
     if (!customer) {
@@ -6024,9 +6048,9 @@ function admFillCategories(selected) {
         syncUnsubs.forEach((u) => { try { u(); } catch (e) {} });
         syncUnsubs = [];
         startOrdersSync(); // suscribe/desuscribe los pedidos según la cuenta
-        if (!user) return;
+
         // Aviso si la sesión de admin se perdió (el panel no debe seguir a ciegas).
-        if (localStorage.getItem("gliim_admin_session") === "1" && user.isAnonymous) {
+        if (user && localStorage.getItem("gliim_admin_session") === "1" && user.isAnonymous) {
           showToast("Tu sesión de admin venció. Vuelve a iniciar sesión.");
           try { if (!admPanel.hidden) admShowLogin(); } catch (e) {}
         }
@@ -6073,7 +6097,7 @@ function admFillCategories(selected) {
       orig.call(this, key, value);
       if (this !== localStorage || SYNC_MUTE || !FB_DB || !SYNC_KEYS.includes(key)) return;
       clearTimeout(syncTimers[key]);
-      syncTimers[key] = setTimeout(() => syncUpload(key, value), 900);
+      syncTimers[key] = setTimeout(() => syncUpload(key, value), 300);
     };
   }
 
@@ -6081,6 +6105,7 @@ function admFillCategories(selected) {
 
   async function syncUpload(key, value) {
     if (!FB_DB) return;
+    if (typeof firebase === "undefined" || !firebase.auth || !firebase.auth().currentUser) return;
     // Nunca subir un catálogo formado solo por productos de demostración.
     if (key === "gliim_products_v1") {
       try {
@@ -6252,7 +6277,7 @@ function admFillCategories(selected) {
   function scheduleOrdersPush() {
     if (!ordersReady || !FB_DB || typeof firebase === "undefined" || !firebase.auth().currentUser) return;
     clearTimeout(ordersPushTimer);
-    ordersPushTimer = setTimeout(pushOrders, 700);
+    ordersPushTimer = setTimeout(pushOrders, 250);
   }
 
   async function pushOrders() {
@@ -6267,6 +6292,19 @@ function admFillCategories(selected) {
         const prev = remoteOrders.get(o.id);
         if (!isAdmin && o.ownerUid && o.ownerUid !== user.uid) continue;
         const data = { ...o, ownerUid: prev ? prev.ownerUid : (o.ownerUid || user.uid) };
+        if (!isAdmin && prev) {
+          // El cliente no puede cambiar el estado de pago ni el precio: manda la nube/admin.
+          data.status = prev.status;
+          data.total = prev.total;
+          data.items = prev.items || data.items;
+          data.paidAt = prev.paidAt || data.paidAt;
+          data.initialPaid = !!prev.initialPaid || !!data.initialPaid;
+          data.initialPaidAt = prev.initialPaidAt || data.initialPaidAt;
+          data.dueAt = prev.dueAt || data.dueAt;
+          data.expired = !!prev.expired || !!data.expired;
+          data.stockHeld = !!prev.stockHeld;
+          if (prev.shipping === "received") data.shipping = "received";
+        }
         if (prev && JSON.stringify(prev) === JSON.stringify(data)) continue;
         batch.set(FB_DB.collection(ORDERS_COL).doc(o.id), data);
         n += 1;
@@ -6309,10 +6347,78 @@ function admFillCategories(selected) {
     admRenderOrders(); // marca vencido + guarda + refresca stock
     accRenderOrders();
   }, 30000);
+  // Sincronizacion en tiempo real entre pestanas del mismo dispositivo.
+  window.addEventListener("storage", (e) => {
+    if (!e.key) return;
+    try {
+      if (e.key === "gliim_orders_v1") {
+        ORDERS = loadOrders();
+        admRenderOrders();
+        admRenderFinance();
+        accRenderOrders();
+        applyFilters();
+        renderCart();
+      } else if (e.key === "gliim_products_v1" || e.key === "gliim_categories_v1") {
+        loadCatalog();
+        renderAllCategories();
+        applyFilters();
+        pruneCart();
+        renderCart();
+        admProducts = loadSaved();
+        admRenderList();
+        admRenderCats();
+        admFillCategories();
+      } else if (e.key === "gliim_cart_v1") {
+        cart = loadCart();
+        renderCart();
+      } else if (e.key === "gliim_customers_v1" || e.key === "gliim_customer_session_v1") {
+        accRender();
+      } else if (e.key === "gliim_bcv_v1") {
+        loadCatalog();
+        applyFilters();
+        renderCart();
+        admRenderBcv();
+      } else if (e.key === "gliim_home_v1") {
+        applyHome();
+      }
+    } catch (err) { console.warn("GLIIM storage:", err.message); }
+  });
+
+  // Al volver a la app desde otra pantalla: refrescar el estado guardado.
+  window.addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    try {
+      ORDERS = loadOrders();
+      cart = loadCart();
+      loadCatalog();
+      renderAllCategories();
+      applyFilters();
+      renderCart();
+      accRender();
+    } catch (err) {}
+  });
   // Webapp instalable (PWA): solo cuando se sirve por http(s), no en archivo local.
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     let appReg = null;
     let remoteHtmlSnapshot = null;
+    let remoteEtag = null;
+    let lastFullCheck = 0;
+    let lastSwUpdate = 0;
+    let autoUpdateTimer = null;
+    function canAutoUpdate() {
+      return document.visibilityState === "visible" &&
+        document.getElementById("admin-panel").hidden &&
+        document.getElementById("cart-drawer").hidden &&
+        document.getElementById("account-modal").hidden &&
+        document.getElementById("models-modal").hidden &&
+        document.getElementById("zoom-overlay").hidden &&
+        !document.querySelector("input:focus, textarea:focus, select:focus");
+    }
+    function applyUpdateSoon() {
+      if (!canAutoUpdate()) { showAppUpdateToast(); return; }
+      clearTimeout(autoUpdateTimer);
+      autoUpdateTimer = setTimeout(() => { if (canAutoUpdate()) hardUpdateApp(); }, 1500);
+    }
     let appUpdateShown = false;
 
     function showAppUpdateToast() {
@@ -6320,7 +6426,7 @@ function admFillCategories(selected) {
       appUpdateShown = true;
       const el = document.getElementById("toast");
       if (!el) return;
-      el.innerHTML = 'Hay una versiÃ³n nueva <button type="button" id="toast-update" style="margin-left:8px;background:none;border:0;color:inherit;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer">Actualizar</button>';
+      el.innerHTML = 'Hay una versión nueva <button type="button" id="toast-update" style="margin-left:8px;background:none;border:0;color:inherit;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer">Actualizar</button>';
       el.classList.add("show");
       const btn = document.getElementById("toast-update");
       if (btn) btn.addEventListener("click", hardUpdateApp);
@@ -6345,36 +6451,57 @@ function admFillCategories(selected) {
     window.gliimUpdate = hardUpdateApp;
 
     async function checkRemoteAppUpdate() {
+      const url = new URL(location.origin + location.pathname);
+      url.searchParams.set("_gliim_check", Date.now().toString());
       try {
-        const url = new URL(location.origin + location.pathname);
-        url.searchParams.set("_gliim_check", Date.now().toString());
+        const head = await fetch(url.toString(), { method: "HEAD", cache: "no-store" });
+        if (head.ok) {
+          const etag = head.headers.get("ETag") || head.headers.get("Last-Modified");
+          if (etag) {
+            if (remoteEtag == null) { remoteEtag = etag; return; }
+            if (etag !== remoteEtag) {
+              remoteEtag = etag;
+              applyUpdateSoon();
+              if (appReg) appReg.update().catch(() => {});
+            }
+            return;
+          }
+        }
+      } catch (e) {}
+      // Sin ETag: revision completa como maximo cada 5 minutos.
+      if (Date.now() - lastFullCheck < 300000) return;
+      lastFullCheck = Date.now();
+      try {
         const res = await fetch(url.toString(), { cache: "no-store" });
         if (!res.ok) return;
         const html = await res.text();
         if (remoteHtmlSnapshot == null) { remoteHtmlSnapshot = html; return; }
         if (html !== remoteHtmlSnapshot) {
           remoteHtmlSnapshot = html;
-          showAppUpdateToast();
+          applyUpdateSoon();
           if (appReg) appReg.update().catch(() => {});
         }
       } catch (e) {}
     }
-
     function checkUpdates() {
-      if (appReg) appReg.update().catch(() => {});
+      if (appReg && Date.now() - lastSwUpdate > 120000) {
+        lastSwUpdate = Date.now();
+        appReg.update().catch(() => {});
+      }
       checkRemoteAppUpdate();
     }
+    window.gliimCheckUpdate = checkUpdates;
 
     window.addEventListener("load", async () => {
       try {
         appReg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
-        // Si hay versiÃ³n esperando, no dejarla colgada.
-        if (appReg.waiting && navigator.serviceWorker.controller) showAppUpdateToast();
+        // Si hay versión esperando, no dejarla colgada.
+        if (appReg.waiting && navigator.serviceWorker.controller) applyUpdateSoon();
         appReg.addEventListener("updatefound", () => {
           const nuevo = appReg.installing;
           if (!nuevo) return;
           nuevo.addEventListener("statechange", () => {
-            if (nuevo.state === "installed" && navigator.serviceWorker.controller) showAppUpdateToast();
+            if (nuevo.state === "installed" && navigator.serviceWorker.controller) applyUpdateSoon();
           });
         });
         checkUpdates();
@@ -6385,7 +6512,7 @@ function admFillCategories(selected) {
     window.addEventListener("focus", checkUpdates);
     window.addEventListener("pageshow", checkUpdates);
     window.addEventListener("online", checkUpdates);
-    setInterval(checkUpdates, 30000);
+    setInterval(checkUpdates, 20000);
   }
   let installPrompt = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
