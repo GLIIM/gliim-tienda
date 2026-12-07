@@ -3970,7 +3970,117 @@
       </li>`;
     }).join("");
   }
-  adm("adm-orders").addEventListener("click", (e) => {
+function admRenderFinance() {
+    const el = adm("adm-finance");
+    if (!el) return;
+    const months = financeByMonth();
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(FIN_KEY) || "{}"); } catch (e) {}
+    const keys = [...new Set([...Object.keys(saved), ...Object.keys(months)])].sort().reverse();
+    const paidOrders = ORDERS.filter((o) => o.status === "paid");
+    const revenue = paidOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const units = paidOrders.reduce((s, o) => s + (o.items || []).reduce((x, i) => x + Number(i.qty || 0), 0), 0);
+    const avg = paidOrders.length ? revenue / paidOrders.length : 0;
+    const pendingTotal = ORDERS.filter((o) => o.status === "pending").reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const returnedTotal = ORDERS.filter((o) => o.status === "returned").reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const cards = `<div class="order-stats">
+      <div class="order-stat"><span>Ingresos (pagado)</span><strong>${admMoney(revenue)}</strong></div>
+      <div class="order-stat"><span>Pedidos pagados</span><strong>${paidOrders.length}</strong></div>
+      <div class="order-stat"><span>Por cobrar</span><strong>${admMoney(pendingTotal)}</strong></div>
+      <div class="order-stat"><span>Devuelto</span><strong>${admMoney(returnedTotal)}</strong></div>
+      <div class="order-stat"><span>Ticket promedio</span><strong>${admMoney(avg)}</strong></div>
+      <div class="order-stat"><span>Unidades vendidas</span><strong>${units}</strong></div>
+    </div>`;
+    if (!keys.length) {
+      el.innerHTML = cards + '<p class="adm-hint">Aún no hay datos. Los pedidos pagados aparecerán aquí.</p>';
+      return;
+    }
+    const m = (k) => months[k] || saved[k] || {};
+    const total = keys.reduce((acc, k) => {
+      const x = m(k);
+      acc.orders += x.orders || 0; acc.paid += x.paid || 0;
+      acc.revenue += x.revenue || 0; acc.units += x.units || 0;
+      return acc;
+    }, { orders: 0, paid: 0, revenue: 0, units: 0 });
+    el.innerHTML = cards + `<div class="fin-table-wrap"><table class="fin-table">
+      <thead><tr><th>Mes</th><th>Pedidos</th><th>Pagados</th><th>Pend.</th><th>Dev.</th><th>Ingresos $</th><th>Ingresos Bs</th><th>Unidades</th></tr></thead>
+      <tbody>${keys.map((k) => { const x = m(k); return `<tr><td>${k}</td><td>${x.orders || 0}</td><td>${x.paid || 0}</td><td>${x.pending || 0}</td><td>${x.returned || 0}</td><td>${admMoney(x.revenue || 0)}</td><td>${x.revenueBs ? bsFmt(x.revenueBs) : "-"}</td><td>${x.units || 0}</td></tr>`; }).join("")}</tbody>
+      <tfoot><tr><th>Total</th><th>${total.orders}</th><th>${total.paid}</th><th></th><th></th><th>${admMoney(total.revenue)}</th><th></th><th>${total.units}</th></tr></tfoot>
+    </table></div>
+    <p class="adm-hint">Cada mes se guarda automáticamente. Puedes descargarlo en CSV.</p>`;
+  }
+
+  function admDownloadCsv(filename, rows) {
+    // Evita inyección de fórmulas al abrir el CSV en Excel/Sheets.
+    const cell = (c) => {
+      let s = String(c == null ? "" : c);
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return '"' + s.replace(/"/g, '""') + '"';
+    };
+    const csv = rows.map((r) => r.map(cell).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  function admShowView(name) {
+    document.querySelectorAll(".adm-view").forEach((v) => {
+      v.hidden = v.id !== "adm-view-" + name;
+    });
+    document.querySelectorAll(".adm-nav-btn").forEach((b) => {
+      if (b.dataset.view === name) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
+    admPanel.scrollTop = 0;
+  }
+
+  function admOpen() {
+    ORDERS = loadOrders(); // otra pestaña o dispositivo pudo crear pedidos
+    admPanel.hidden = false;
+    document.body.classList.add("admin-open");
+    admPanel.scrollTop = 0;
+    const cur = typeof firebase !== "undefined" && firebase.auth ? firebase.auth().currentUser : null;
+    const secure = cur && cur.email === ADMIN_FB_EMAIL;
+    if (localStorage.getItem(ADMIN_SESSION) === "1" && secure) {
+      admEnter();
+    } else {
+      admShowLogin();
+    }
+  }
+
+  function admClose() {
+    admPanel.hidden = true;
+    document.body.classList.remove("admin-open");
+  }
+
+  adm("adm-close").addEventListener("click", admClose);
+  adm("adm-logout").addEventListener("click", () => admLogout());
+  document.querySelectorAll(".adm-nav-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.view === "form") admResetForm();
+      if (btn.dataset.view === "home") admFillHome();
+      if (btn.dataset.view === "orders" || btn.dataset.view === "finance") {
+        ORDERS = loadOrders();
+        admRenderOrders();
+        admRenderFinance();
+      }
+      admShowView(btn.dataset.view);
+    });
+  });
+  adm("adm-back").addEventListener("click", () => { admResetForm(); admShowView("products"); });
+  adm("adm-search").addEventListener("input", admRenderList);
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!document.getElementById("zoom-overlay").hidden) { zoomClose(); return; }
+    if (!admPanel.hidden) admClose();
+  });
+
+    adm("adm-orders").addEventListener("click", (e) => {
     const initialBtn = e.target.closest("[data-order-initial]");
     if (initialBtn) {
       const o = ORDERS.find((x) => x.id === initialBtn.dataset.orderInitial);
@@ -4057,7 +4167,356 @@
     admDownloadCsv("gliim-pedidos-" + new Date().toISOString().slice(0, 10) + ".csv", rows);
   });
 
-  let homePhotos = [];
+function admFillCategories(selected) {
+    const sel = adm("adm-category");
+    sel.innerHTML = "";
+    CATEGORIES.forEach((c) => {
+      const opt = document.createElement("option");
+      opt.value = c;
+      opt.textContent = c;
+      sel.appendChild(opt);
+    });
+    if (selected && CATEGORIES.includes(selected)) sel.value = selected;
+  }
+  admFillCategories();
+
+  adm("adm-material-group").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-material]");
+    if (!btn) return;
+    admMaterial = btn.dataset.material;
+    adm("adm-material-group").querySelectorAll("button").forEach((b) =>
+      b.setAttribute("aria-checked", b === btn ? "true" : "false"));
+  });
+
+  adm("adm-stock-group").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-stock]");
+    if (!btn) return;
+    admSoldOut = btn.dataset.stock === "soldout";
+    adm("adm-stock-group").querySelectorAll("button").forEach((b) =>
+      b.setAttribute("aria-checked", b === btn ? "true" : "false"));
+  });
+
+  /* ------------------ Modelos del producto ------------------ */
+  function admUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  function admNextCode(list) {
+    let max = 442;
+    (list || []).forEach((p) => {
+      const n = parseInt(String(p.code || "").replace(/[^0-9]/g, ""), 10);
+      if (!isNaN(n) && n > max) max = n;
+    });
+    return String(max + 1);
+  }
+
+  function admRenderVariants() {
+    adm("adm-variants").innerHTML = admVariants.map((v, i) => `
+      <div class="adm-variant" data-variant="${esc(v.id)}">
+        <label class="adm-variant-photo" title="Foto del modelo">
+          ${v.img
+            ? `<img src="${esc(v.img)}" alt="" />`
+            : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg>`}
+          <input type="file" accept="image/*" data-vfile="${esc(v.id)}" hidden />
+        </label>
+        <div class="adm-variant-body">
+          <div class="adm-variant-top">
+            <input type="text" placeholder="Modelo ${i + 1} · nombre" value="${admEscape(v.name)}" maxlength="80" data-vfield="name" />
+            <button class="adm-variant-remove" type="button" data-vremove="${esc(v.id)}" aria-label="Eliminar modelo">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            </button>
+          </div>
+          <div class="adm-variant-prices">
+            <input type="text" inputmode="decimal" placeholder="Detal (hereda)" maxlength="12" value="${admEscape(v.price)}" data-vfield="price" aria-label="Precio al detal del modelo" />
+            <input type="text" inputmode="decimal" placeholder="Mayor (hereda)" maxlength="12" value="${admEscape(v.mayor)}" data-vfield="mayor" aria-label="Precio al mayor del modelo" />
+            <input type="text" inputmode="decimal" placeholder="Gran mayor" maxlength="12" value="${admEscape(v.granMayor)}" data-vfield="granMayor" aria-label="Precio al gran mayor del modelo" />
+          </div>
+          <div class="adm-variant-meta">
+            <label class="adm-variant-soldout">
+              <input type="checkbox" data-vfield="soldOut" ${v.soldOut ? "checked" : ""} />
+              Agotado
+            </label>
+            <label class="adm-variant-stock">
+              Cantidad
+              <input type="number" inputmode="numeric" min="0" step="1" placeholder="Hereda" value="${admEscape(v.stock)}" data-vfield="stock" aria-label="Cantidad en inventario del modelo" />
+            </label>
+          </div>
+          <span class="adm-variant-code">${v.code ? "#" + admEscape(v.code) : "código automático"}</span>
+        </div>
+      </div>`).join("");
+  }
+
+  adm("adm-add-variant").addEventListener("click", () => {
+    admVariants.push({ id: admUid(), name: "", img: "", price: "", mayor: "", granMayor: "", stock: "", soldOut: false });
+    admRenderVariants();
+  });
+
+  adm("adm-variants").addEventListener("input", (e) => {
+    const row = e.target.closest("[data-variant]");
+    const field = e.target.dataset.vfield;
+    if (!row || !field) return;
+    const v = admVariants.find((x) => x.id === row.dataset.variant);
+    if (!v) return;
+    v[field] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+  });
+
+  adm("adm-variants").addEventListener("change", async (e) => {
+    const input = e.target.closest("[data-vfile]");
+    if (!input) return;
+    const file = input.files[0];
+    if (!file) return;
+    const v = admVariants.find((x) => x.id === input.dataset.vfile);
+    if (!v) return;
+    openImgEditor(file, "variant", input.dataset.vfile);
+    input.value = "";
+  });
+
+  adm("adm-variants").addEventListener("click", (e) => {
+    const rm = e.target.closest("[data-vremove]");
+    if (!rm) return;
+    admVariants = admVariants.filter((v) => v.id !== rm.dataset.vremove);
+    admRenderVariants();
+  });
+
+  adm("adm-photo-input").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    openImgEditor(file, "product");
+    e.target.value = "";
+  });
+
+  adm("adm-photo-clear").addEventListener("click", () => admShowPhoto(""));
+
+  adm("adm-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = adm("adm-name").value.trim();
+    const price = admParsePrice(adm("adm-price").value);
+    const mayor = admParsePrice(adm("adm-mayor").value);
+    const granMayor = admParsePrice(adm("adm-gran").value) || null;
+    const stockRaw = adm("adm-stock").value.trim();
+    const stock = stockRaw === "" ? null : Math.max(0, parseInt(stockRaw, 10) || 0);
+
+    if (!name) return admShowError("Escribe el nombre del producto.");
+    if (price <= 0 || mayor <= 0) return admShowError("Coloca el precio al detal y el precio al mayor.");
+    if (granMayor !== null && granMayor > mayor) return admShowError("El precio al gran mayor no puede ser mayor que el de al mayor.");
+
+    let code = adm("adm-code").value.trim().replace(/[^0-9A-Za-z-]/g, "");
+    const others = admProducts.filter((p) => p.id !== admEditingId);
+    if (!code) code = admNextCode(others);
+    if (others.some((p) => String(p.code || "") === code)) {
+      return admShowError("El código #" + code + " ya está en uso por otro producto.");
+    }
+
+    const usedVariantCodes = new Set(admVariants.map((v) => v.code).filter(Boolean));
+    let seq = 1;
+    const nextVariantCode = () => {
+      while (usedVariantCodes.has(code + "-" + seq)) seq += 1;
+      const c = code + "-" + seq;
+      usedVariantCodes.add(c);
+      return c;
+    };
+
+    const variants = admVariants
+      .filter((v) => (v.name || "").trim() || v.img || String(v.price || "").trim() || String(v.mayor || "").trim() || String(v.granMayor || "").trim())
+      .map((v, i) => ({
+        id: v.id,
+        code: v.code || nextVariantCode(),
+        name: (v.name || "").trim() || "Modelo " + (i + 1),
+        img: v.img || "",
+        price: String(v.price || "").trim() ? admParsePrice(v.price) : null,
+        mayor: String(v.mayor || "").trim() ? admParsePrice(v.mayor) : null,
+        granMayor: String(v.granMayor || "").trim() ? admParsePrice(v.granMayor) : null,
+        stock: String(v.stock ?? "").trim() !== "" ? Math.max(0, parseInt(v.stock, 10) || 0) : null,
+        soldOut: !!v.soldOut
+      }));
+
+    const badVariant = variants.find((v) => {
+      const effMayor = v.mayor != null ? v.mayor : mayor;
+      return v.granMayor != null && v.granMayor > effMayor;
+    });
+    if (badVariant) return admShowError("En el modelo \"" + badVariant.name + "\", el precio al gran mayor no puede ser mayor que el de al mayor.");
+
+    const product = {
+      id: admEditingId || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7)),
+      code,
+      name,
+      desc: adm("adm-desc").value.trim().slice(0, 300),
+      price,
+      mayor,
+      granMayor,
+      stock,
+      material: admMaterial,
+      soldOut: admSoldOut,
+      variants,
+      category: adm("adm-category").value,
+      img: admPhotoData,
+      updatedAt: Date.now()
+    };
+
+    if (admEditingId) {
+      admProducts = admProducts.map((p) => (p.id === admEditingId ? product : p));
+    } else {
+      admProducts.unshift(product);
+    }
+
+    if (!admSave()) return;
+    admResetForm();
+    admRenderList();
+    admRefreshShop();
+    admShowView("products");
+  });
+
+  adm("adm-cancel").addEventListener("click", () => { admResetForm(); admShowView("products"); });
+
+  function admStartEdit(id) {
+    const p = admProducts.find((x) => x.id === id);
+    if (!p) return;
+    admEditingId = id;
+    adm("adm-name").value = p.name;
+    adm("adm-desc").value = p.desc || "";
+    adm("adm-code").value = p.code || "";
+    adm("adm-price").value = String(p.price).replace(".", ",");
+    adm("adm-mayor").value = String(p.mayor).replace(".", ",");
+    adm("adm-gran").value = p.granMayor != null ? String(p.granMayor).replace(".", ",") : "";
+    adm("adm-stock").value = p.stock == null ? "" : String(p.stock);
+    admFillCategories(p.category);
+    admMaterial = p.material || "acero";
+    adm("adm-material-group").querySelectorAll("button").forEach((b) =>
+      b.setAttribute("aria-checked", b.dataset.material === admMaterial ? "true" : "false"));
+    admSoldOut = !!p.soldOut;
+    adm("adm-stock-group").querySelectorAll("button").forEach((b) =>
+      b.setAttribute("aria-checked", b.dataset.stock === (admSoldOut ? "soldout" : "available") ? "true" : "false"));
+    admVariants = (p.variants || []).map((v) => ({
+      id: v.id || admUid(),
+      code: v.code || "",
+      name: v.name || "",
+      img: v.img || "",
+      price: v.price != null ? String(v.price).replace(".", ",") : "",
+      mayor: v.mayor != null ? String(v.mayor).replace(".", ",") : "",
+      granMayor: v.granMayor != null ? String(v.granMayor).replace(".", ",") : "",
+      stock: v.stock != null ? String(v.stock) : "",
+      soldOut: !!v.soldOut
+    }));
+    admRenderVariants();
+    admShowPhoto(p.img || "");
+    adm("adm-form-title").textContent = "Editar producto";
+    adm("adm-save").textContent = "Actualizar producto";
+    adm("adm-cancel").hidden = false;
+    adm("adm-error").hidden = true;
+    adm("adm-form-card").scrollIntoView({ behavior: "smooth", block: "start" });
+    admShowView("form");
+  }
+
+  function admDelete(id) {
+    const p = admProducts.find((x) => x.id === id);
+    if (!p) return;
+    if (!confirm('¿Eliminar "' + p.name + '"?')) return;
+    admProducts = admProducts.filter((x) => x.id !== id);
+    admSave();
+    if (admEditingId === id) admResetForm();
+    admRenderList();
+    admRefreshShop();
+  }
+
+  adm("adm-list").addEventListener("click", (e) => {
+    const stock = e.target.closest("[data-adm-stock]");
+    if (stock) return admToggleStock(stock.dataset.admStock);
+    const edit = e.target.closest("[data-adm-edit]");
+    if (edit) return admStartEdit(edit.dataset.admEdit);
+    const del = e.target.closest("[data-adm-delete]");
+    if (del) return admDelete(del.dataset.admDelete);
+  });
+
+  function admToggleStock(id) {
+    const p = admProducts.find((x) => x.id === id);
+    if (!p) return;
+    p.soldOut = !p.soldOut;
+    admSave();
+    admRenderList();
+    admRefreshShop();
+  }
+
+  /* ------------------ Tasa BCV ------------------ */
+  const BCV_DATE_KEY = "gliim_bcv_date_v1";
+
+  function admRenderBcv() {
+    const rate = localStorage.getItem(BCV_KEY) || "";
+    const date = localStorage.getItem(BCV_DATE_KEY) || "";
+    adm("adm-bcv").value = rate;
+    adm("adm-bcv-status").textContent = rate
+      ? "Tasa actual: Bs " + rate + " por $" + (date ? " · actualizada el " + date : "")
+      : "Aún no has colocado una tasa.";
+  }
+
+  adm("adm-save-bcv").addEventListener("click", () => {
+    const value = adm("adm-bcv").value.trim().replace(",", ".");
+    if (value && (isNaN(parseFloat(value)) || parseFloat(value) <= 0)) {
+      alert("Escribe una tasa válida, por ejemplo: 120,50");
+      return;
+    }
+    if (value) {
+      localStorage.setItem(BCV_KEY, value);
+      localStorage.setItem(BCV_DATE_KEY, new Date().toLocaleString("es-VE", {
+        day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
+      }));
+    } else {
+      localStorage.removeItem(BCV_KEY);
+      localStorage.removeItem(BCV_DATE_KEY);
+    }
+    admRenderBcv();
+    admRefreshShop();
+  });
+
+  /* ------------------ Categorías ------------------ */
+  function admRenderCats() {
+    const ul = adm("adm-cats");
+    ul.innerHTML = "";
+    CATEGORIES.forEach((cat) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<span>${admEscape(cat)}</span>
+        <button type="button" data-cat-del="${admEscape(cat)}" aria-label="Eliminar categoría ${admEscape(cat)}">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>`;
+      ul.appendChild(li);
+    });
+  }
+
+  function admSaveCategories() {
+    localStorage.setItem(CATS_KEY, JSON.stringify(CATEGORIES));
+  }
+
+  function admAfterCategoriesChange() {
+    admSaveCategories();
+    admRenderCats();
+    admFillCategories(adm("adm-category").value);
+    renderAllCategories();
+    applyFilters();
+  }
+
+  adm("adm-add-cat").addEventListener("click", () => {
+    const input = adm("adm-new-cat");
+    const value = input.value.trim();
+    if (!value) return input.focus();
+    if (CATEGORIES.some(c => c.toLowerCase() === value.toLowerCase())) {
+      alert("Esa categoría ya existe.");
+      return;
+    }
+    CATEGORIES.push(value.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60));
+    input.value = "";
+    admAfterCategoriesChange();
+  });
+
+  adm("adm-new-cat").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); adm("adm-add-cat").click(); }
+  });
+
+  adm("adm-cats").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-cat-del]");
+    if (!btn) return;
+    if (CATEGORIES.length <= 1) { alert("Debe quedar al menos una categoría."); return; }
+    CATEGORIES = CATEGORIES.filter(c => c !== btn.dataset.catDel);
+    admAfterCategoriesChange();
+  });
+
+    let homePhotos = [];
   function admRenderHomePreviews() {
     [0, 1, 2].forEach((i) => {
       const img = adm("home-photo-preview-" + i);
