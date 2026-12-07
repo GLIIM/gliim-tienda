@@ -720,6 +720,7 @@
   }
   .toast.show { opacity: 1; }
   .models-overlay { position: fixed; inset: 0; z-index: 150; background: rgba(23, 20, 26, .45); }
+  #account-overlay { z-index: 169; }
   .models-modal {
     position: fixed; z-index: 151;
     left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -789,7 +790,7 @@
   .cart-account:hover { border-color: var(--brand); color: var(--brand-ink); }
   .cart-line-right { text-align: right; }
   .cart-line-bs { display: block; font-size: 9.5px; color: var(--fg-subtle); }
-  .account-modal { width: min(460px, calc(100% - 24px)); }
+  .account-modal { width: min(460px, calc(100% - 24px)); z-index: 170; }
   .account-body { padding: 16px 20px 22px; overflow-y: auto; }
   .account-tabs {
     display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
@@ -5207,14 +5208,30 @@
   /* Códigos por correo (solo si EmailJS está configurado) */
   
 
-  document.getElementById("rec-send-code").addEventListener("click", async () => {
+    document.getElementById("rec-send-code").addEventListener("click", async () => {
     const email = document.getElementById("rec-email").value.trim().toLowerCase();
     document.getElementById("rec-error").hidden = true;
     document.getElementById("rec-sent").hidden = true;
     const customer = accCustomers().find((c) =>
       String(c.email || "").toLowerCase() === email);
-    if (!customer) return accErr("rec-error", "No encontramos una cuenta con ese correo en este teléfono.");
-    const code = makeCode();
+    if (!customer) {
+      // La cuenta puede existir en Firebase (otro teléfono). Usar recuperación de Firebase.
+      try {
+        if (window.firebase && firebase.apps && firebase.apps.length && firebase.auth) {
+          await firebase.auth().sendPasswordResetEmail(email);
+          const sent = document.getElementById("rec-sent");
+          sent.textContent = "Te enviamos un enlace para cambiar tu contraseña a " + email + ". Revisa también Spam o Correo no deseado.";
+          sent.hidden = false;
+          return;
+        }
+      } catch (e) {
+        if (e && (e.code === "auth/user-not-found" || e.code === "auth/invalid-email")) {
+          return accErr("rec-error", "No encontramos una cuenta con ese correo.");
+        }
+        return accErr("rec-error", "No pudimos enviar la recuperación. Revisa tu conexión e inténtalo de nuevo.");
+      }
+      return accErr("rec-error", "No encontramos una cuenta con ese correo en este teléfono.");
+    }    const code = makeCode();
     customer.resetHash = codeHash(customer.id, code, "reset");
     customer.resetExpires = Date.now() + 15 * 60 * 1000;
     accUpdate(customer);
@@ -5330,13 +5347,15 @@
     document.querySelectorAll("[data-acc-tab]").forEach((b) => b.classList.toggle("active", b.dataset.accTab === name));
     document.querySelectorAll("[data-acc-panel]").forEach((p) => { p.hidden = p.dataset.accPanel !== name; });
   }
-  document.getElementById("acc-tabs").addEventListener("click", (e) => {
+  const _accTabs = document.getElementById("acc-tabs");
+  if (_accTabs) _accTabs.addEventListener("click", (e) => {
     const b = e.target.closest("[data-acc-tab]");
     if (!b) return;
     accShowTab(b.dataset.accTab);
   });
 
-  document.getElementById("acc-order-filters").addEventListener("click", (e) => {
+  const _accFilters = document.getElementById("acc-order-filters");
+  if (_accFilters) _accFilters.addEventListener("click", (e) => {
     const b = e.target.closest("[data-acc-filter]");
     if (!b) return;
     accOrderFilter = b.dataset.accFilter;
@@ -5691,6 +5710,22 @@
     }, { passive: false })
   );
 
+  // Limpieza manual: abrir ?reset=1 borra caché vieja y recarga (útil en iPhone).
+  if (location.search.includes("reset=1")) {
+    (async () => {
+      try {
+        if ("serviceWorker" in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+        if (window.caches) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch (e) {}
+      location.replace(location.origin + location.pathname);
+    })();
+  }
   // Webapp instalable (PWA): solo cuando se sirve por http(s), no en archivo local.
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").then((reg) => {
