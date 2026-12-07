@@ -116,7 +116,7 @@
   .header-nav a:hover { color: var(--brand-ink); }
   .header-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
   .header-install {
-    display: inline-flex; align-items: center; gap: 6px;
+    display: none; align-items: center; gap: 6px;
     border: 1px solid var(--brand); background: var(--brand); color: #fff;
     border-radius: 999px; padding: 9px 15px;
     font: inherit; font-size: 10.5px; font-weight: 700; letter-spacing: .08em;
@@ -124,10 +124,11 @@
   }
   .header-install:hover { background: var(--brand-dark); border-color: var(--brand-dark); }
   .install-short { display: none; }
-  @media (max-width: 760px) {
+  /* Instalar app: solo en teléfonos */
+  @media (max-width: 640px) {
+    .header-install { display: inline-flex; padding: 9px 11px; }
     .install-long { display: none; }
     .install-short { display: inline; }
-    .header-install { padding: 9px 11px; }
   }
   @media (max-width: 380px) {
     .header-install .install-short { display: none; }
@@ -5076,7 +5077,18 @@
   document.getElementById("account-close").addEventListener("click", accClose);
   document.getElementById("account-overlay").addEventListener("click", accClose);
 
-  document.getElementById("account-register-form").addEventListener("submit", async (e) => {
+  // Muestra el botón ocupado mientras hace su trabajo (evita la sensación de "pegado").
+  function withBusy(btn, busyText, fn) {
+    return async (...args) => {
+      const original = btn ? btn.textContent : "";
+      if (btn) { btn.disabled = true; btn.textContent = busyText; }
+      try { return await fn(...args); }
+      finally { if (btn) { btn.disabled = false; btn.textContent = original; } }
+    };
+  }
+
+  document.getElementById("account-register-form").addEventListener("submit", withBusy(
+    document.querySelector('#account-register-form button[type="submit"]'), "Creando cuenta…", async (e) => {
     e.preventDefault();
     const name = document.getElementById("acc-name").value.trim();
     const last = document.getElementById("acc-last").value.trim();
@@ -5141,6 +5153,7 @@
       customer.activationExpires = Date.now() + 15 * 60 * 1000;
       accSaveCustomers([...accCustomers(), customer]);
       document.getElementById("account-register-form").reset();
+      accShowActivation(customer, "Enviando el código a " + email + "…");
       try {
         await sendCodeEmail(email, code, "activate");
         accShowActivation(customer, "Te enviamos un código de 4 dígitos a " + email + ". Si no lo ves, revisa Spam o Correo no deseado.");
@@ -5157,9 +5170,10 @@
     accFillCheckout(customer);
     accRender();
     showToast("¡Cuenta creada!");
-  });
+  }));
 
-  document.getElementById("account-login-form").addEventListener("submit", async (e) => {
+  document.getElementById("account-login-form").addEventListener("submit", withBusy(
+    document.querySelector('#account-login-form button[type="submit"]'), "Entrando…", async (e) => {
     e.preventDefault();
     const identifier = document.getElementById("acc-login-phone").value;
     const pass = document.getElementById("acc-login-pass").value;
@@ -5254,7 +5268,7 @@
     document.getElementById("account-login-form").reset();
     accFillCheckout(customer);
     accRender();
-  });
+  }));
 
   document.getElementById("account-pass-form").addEventListener("submit", async (e) => {
     e.preventDefault();
