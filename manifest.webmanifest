@@ -1,0 +1,17 @@
+{
+  "name": "GLIIM · Bisutería",
+  "short_name": "GLIIM",
+  "description": "Bisutería en acero inoxidable y laminado de oro 18k · Caracas",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fbf7f8",
+  "theme_color": "#ff0149",
+  "lang": "es",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
