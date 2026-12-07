@@ -1,15 +1,16 @@
 // GLIIM · Service Worker: permite instalar la tienda como app y abrirla offline.
-const CACHE = "gliim-v1";
-const ASSETS = ["./", "./index.html"];
+// La página principal va SIEMPRE a la red primero: así nunca se queda una versión vieja.
+const CACHE = "gliim-v2";
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).catch(() => {}));
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
@@ -18,16 +19,32 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // Firebase, fuentes, etc. van directo a la red
-  e.respondWith(
-    caches.match(req).then((hit) =>
-      hit ||
+
+  if (req.mode === "navigate") {
+    // Red primero; si no hay internet, usa la copia guardada.
+    e.respondWith(
       fetch(req)
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
           return res;
         })
-        .catch(() => caches.match("./index.html"))
-    )
+        .catch(() => caches.match(req).then((hit) => hit || caches.match("./index.html")))
+    );
+    return;
+  }
+
+  // Otros archivos: usa la copia y refresca en segundo plano.
+  e.respondWith(
+    caches.match(req).then((hit) => {
+      const network = fetch(req)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+          return res;
+        })
+        .catch(() => hit);
+      return hit || network;
+    })
   );
 });
