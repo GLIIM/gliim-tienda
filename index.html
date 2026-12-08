@@ -1862,6 +1862,8 @@
           </label>
           <button class="adm-btn-primary" id="adm-cpanel-save" type="button" style="align-self: flex-start">Guardar</button>
           <p class="adm-hint" id="adm-cpanel-status"></p>
+          <button class="adm-btn-ghost" id="adm-cpanel-backup" type="button" style="align-self: flex-start">Guardar respaldo ahora</button>
+          <p class="adm-hint" id="adm-cpanel-backup-status"></p>
         </section>
 
         <section class="adm-card">
@@ -4712,6 +4714,17 @@ function admFillCategories(selected) {
     adm("adm-cpanel-status").textContent = "Guardado en este dispositivo.";
   });
 
+  adm("adm-cpanel-backup").addEventListener("click", async () => {
+    const st = adm("adm-cpanel-backup-status");
+    st.textContent = "Guardando respaldo en cPanel...";
+    try {
+      const ok = await saveBackupToCpanel();
+      st.textContent = ok ? "Respaldo guardado en cPanel." : "No se pudo guardar. Revisa la URL y la clave.";
+    } catch (e) {
+      st.textContent = "No se pudo guardar: " + (e.message || "sin conexion");
+    }
+  });
+
   adm("adm-imgbb-save").addEventListener("click", () => {
     const v = adm("adm-imgbb-key").value.trim();
     if (!v) return;
@@ -6169,6 +6182,9 @@ function admFillCategories(selected) {
     const orig = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
       orig.call(this, key, value);
+      if (this === localStorage && ["gliim_products_v1", "gliim_categories_v1", "gliim_bcv_v1", "gliim_home_v1", "gliim_orders_v1"].includes(key)) {
+        scheduleCpanelBackup();
+      }
       if (this !== localStorage || SYNC_MUTE || !FB_DB || !SYNC_KEYS.includes(key)) return;
       clearTimeout(syncTimers[key]);
       syncTimers[key] = setTimeout(() => syncUpload(key, value), 300);
@@ -6176,6 +6192,43 @@ function admFillCategories(selected) {
   }
 
   const SYNC_MAX = 800000; // margen bajo el límite de ~1 MB por documento
+
+  function cpanelDataEndpoint() {
+    const u = localStorage.getItem(CPANEL_UPLOAD_STORE) || "";
+    if (!u) return "";
+    try { return new URL("data.php", u).toString(); } catch (e) { return ""; }
+  }
+  function cpanelKey() {
+    try { return localStorage.getItem(CPANEL_KEY_STORE) || ""; } catch (e) { return ""; }
+  }
+  async function saveBackupToCpanel() {
+    const url = cpanelDataEndpoint();
+    const key = cpanelKey();
+    if (!url || !key) return false;
+    const payload = JSON.stringify({
+      version: 3,
+      savedAt: new Date().toISOString(),
+      products: loadSaved(),
+      categories: CATEGORIES,
+      bcv: localStorage.getItem(BCV_KEY) || "",
+      home: loadHome(),
+      orders: ORDERS
+    });
+    const fd = new FormData();
+    fd.append("key", key);
+    fd.append("action", "save");
+    fd.append("name", "backup");
+    fd.append("payload", payload);
+    const res = await fetch(url, { method: "POST", body: fd });
+    const json = await res.json();
+    return !!(json && json.success);
+  }
+  let cpanelBackupTimer = null;
+  function scheduleCpanelBackup() {
+    if (!cpanelDataEndpoint() || !cpanelKey()) return;
+    clearTimeout(cpanelBackupTimer);
+    cpanelBackupTimer = setTimeout(() => { saveBackupToCpanel().catch(() => {}); }, 8000);
+  }
 
   async function syncUpload(key, value) {
     if (!FB_DB) return;
