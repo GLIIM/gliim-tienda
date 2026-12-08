@@ -1729,6 +1729,14 @@
           </div>
         </div>
 
+        <div class="adm-field">
+          <span>Visibilidad en la tienda</span>
+          <div class="adm-segmented" role="radiogroup" aria-label="Visibilidad" id="adm-visibility-group">
+            <button type="button" role="radio" data-visibility="visible" aria-checked="true">Visible</button>
+            <button type="button" role="radio" data-visibility="hidden" aria-checked="false">Invisible</button>
+          </div>
+        </div>
+
         <label class="adm-field">
           <span>Categoría</span>
           <select id="adm-category"></select>
@@ -2437,7 +2445,7 @@
     SAVED = loadSaved();
     HAS_SAVED = SAVED.length > 0;
     const fallback = location.search.includes("demo=1") && !localStorage.getItem(SEED_KEY) ? DEMO_PRODUCTS : [];
-    PRODUCTS = (HAS_SAVED ? SAVED : fallback).map((p, i) => toShopProduct(p, i));
+    PRODUCTS = (HAS_SAVED ? SAVED : fallback).filter((p) => !p.hidden).map((p, i) => toShopProduct(p, i));
     // Si el inventario (menos lo reservado) llegó a 0, se muestra agotado.
     PRODUCTS.forEach((p) => {
       if (availableFor(p) === 0) p.soldOut = true;
@@ -2498,7 +2506,7 @@
 
   function activeCategories() {
     if (!HAS_SAVED) return CATEGORIES.slice();
-    const used = [...new Set(SAVED.map((p) => p.category).filter(Boolean))];
+    const used = [...new Set(PRODUCTS.map((p) => p.category).filter(Boolean))];
     const ordered = CATEGORIES.filter((c) => used.includes(c));
     return [...ordered, ...used.filter((c) => !CATEGORIES.includes(c))];
   }
@@ -2578,7 +2586,7 @@
   applyHome();
 
   /* ====================== PRECIOS POR TRAMOS ====================== */
-  const APP_BUILD = "2026-12-08";
+  const APP_BUILD = "20261208-133555";
   const TIER_MIN = { detal: 1, mayor: 6, gran: 40 };
   const TIER_LABEL = { detal: "Al detal", mayor: "Al mayor", gran: "Gran mayor" };
   const TIER_RANK = { detal: 0, mayor: 1, gran: 2 };
@@ -2927,7 +2935,7 @@
   function resolveLine(id) {
     const parts = String(id).split("::");
     const product = PRODUCTS.find((p) => p.id === parts[0]);
-    if (!product) return null;
+    if (!product || product.hidden) return null;
     const base = { productId: product.id, variantId: parts[1] || "", category: product.category || "Sin categoría" };
     if (parts[1]) {
       const variant = (product.variants || []).find((v) => v.id === parts[1]);
@@ -3798,6 +3806,7 @@ const footerBuild = document.getElementById("footer-build");
   let admEditingId = null;
   let admMaterial = "acero";
   let admSoldOut = false;
+  let admHidden = false;
   let admVariants = [];
   let admBulkStop = false;
   let admPhotoData = "";
@@ -4032,6 +4041,9 @@ const ctrl = new AbortController();
     admSoldOut = false;
     adm("adm-stock-group").querySelectorAll("button").forEach((b, i) =>
       b.setAttribute("aria-checked", i === 0 ? "true" : "false"));
+    admHidden = false;
+    adm("adm-visibility-group").querySelectorAll("button").forEach((b, i) =>
+      b.setAttribute("aria-checked", i === 0 ? "true" : "false"));
     admVariants = [];
     const bulkStatus = document.getElementById("adm-bulk-models-status");
     if (bulkStatus) bulkStatus.textContent = "";
@@ -4073,10 +4085,16 @@ const ctrl = new AbortController();
           ${p.category ? `<span class="adm-chip-mini cat">${admEscape(p.category)}</span>` : ""}
           ${(p.variants || []).length ? `<span class="adm-chip-mini cat">${p.variants.length} modelos</span>` : ""}
           ${p.soldOut ? `<span class="adm-chip-mini soldout">Agotado</span>` : ""}
+          ${p.hidden ? `<span class="adm-chip-mini soldout">Invisible</span>` : ""}
           ${p.stock != null ? `<span class="adm-chip-mini cat">Stock ${Number(p.stock)}</span>` : ""}
           <p class="adm-item-prices">Detal ${admMoney(p.price)} · Mayor ${admMoney(p.mayor)}${p.granMayor ? " · Gran " + admMoney(p.granMayor) : ""}</p>
         </div>
         <div class="adm-item-actions">
+          <button class="adm-icon-btn" data-adm-visibility="${esc(p.id)}" aria-label="${p.hidden ? "Mostrar en la tienda" : "Ocultar de la tienda"}" title="${p.hidden ? "Mostrar en la tienda" : "Ocultar de la tienda"}">
+            ${p.hidden
+              ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.4 10.4 0 0 1 12 20C5 20 1 12 1 12a18.5 18.5 0 0 1 4.2-5.3"/><path d="M9.9 4.2A10.4 10.4 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.3 3.2"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/><path d="m1 1 22 22"/></svg>`
+              : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3"/></svg>`}
+          </button>
           <button class="adm-icon-btn" data-adm-stock="${esc(p.id)}" aria-label="${p.soldOut ? "Marcar como disponible" : "Marcar como agotado"}" title="${p.soldOut ? "Marcar como disponible" : "Marcar como agotado"}">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
           </button>
@@ -4455,6 +4473,14 @@ function admFillCategories(selected) {
       b.setAttribute("aria-checked", b === btn ? "true" : "false"));
   });
 
+  adm("adm-visibility-group").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-visibility]");
+    if (!btn) return;
+    admHidden = btn.dataset.visibility === "hidden";
+    adm("adm-visibility-group").querySelectorAll("button").forEach((b) =>
+      b.setAttribute("aria-checked", b === btn ? "true" : "false"));
+  });
+
   /* ------------------ Modelos del producto ------------------ */
   function admUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
@@ -4656,6 +4682,7 @@ function admFillCategories(selected) {
       stock,
       material: admMaterial,
       soldOut: admSoldOut,
+      hidden: admHidden,
       variants,
       category: adm("adm-category").value,
       img: admPhotoData,
@@ -4695,6 +4722,9 @@ function admFillCategories(selected) {
     admSoldOut = !!p.soldOut;
     adm("adm-stock-group").querySelectorAll("button").forEach((b) =>
       b.setAttribute("aria-checked", b.dataset.stock === (admSoldOut ? "soldout" : "available") ? "true" : "false"));
+    admHidden = !!p.hidden;
+    adm("adm-visibility-group").querySelectorAll("button").forEach((b) =>
+      b.setAttribute("aria-checked", b.dataset.visibility === (admHidden ? "hidden" : "visible") ? "true" : "false"));
     admVariants = (p.variants || []).map((v) => ({
       id: v.id || admUid(),
       code: v.code || "",
@@ -4728,6 +4758,8 @@ function admFillCategories(selected) {
   }
 
   adm("adm-list").addEventListener("click", (e) => {
+    const vis = e.target.closest("[data-adm-visibility]");
+    if (vis) return admToggleVisibility(vis.dataset.admVisibility);
     const stock = e.target.closest("[data-adm-stock]");
     if (stock) return admToggleStock(stock.dataset.admStock);
     const edit = e.target.closest("[data-adm-edit]");
@@ -4735,6 +4767,20 @@ function admFillCategories(selected) {
     const del = e.target.closest("[data-adm-delete]");
     if (del) return admDelete(del.dataset.admDelete);
   });
+
+  function admToggleVisibility(id) {
+    const p = admProducts.find((x) => x.id === id);
+    if (!p) return;
+    if (p.hidden && (!(Number(p.price) > 0) || !(Number(p.mayor) > 0))) {
+      showToast("Coloca el precio antes de hacerlo visible");
+      return;
+    }
+    p.hidden = !p.hidden;
+    admSave();
+    admRenderList();
+    admRefreshShop();
+    showToast(p.hidden ? "Producto oculto de la tienda" : "Producto visible en la tienda");
+  }
 
   function admToggleStock(id) {
     const p = admProducts.find((x) => x.id === id);
@@ -6776,10 +6822,27 @@ function admFillCategories(selected) {
         document.getElementById("zoom-overlay").hidden &&
         !document.querySelector("input:focus, textarea:focus, select:focus");
     }
+    function canForceUpdate() {
+      const admin = document.getElementById("admin-panel");
+      const form = document.getElementById("adm-view-form");
+      const imgEditor = document.getElementById("img-editor");
+      if (admin && !admin.hidden && form && !form.hidden) return false;
+      if (imgEditor && !imgEditor.hidden) return false;
+      return true;
+    }
     function applyUpdateSoon() {
-      if (!canAutoUpdate()) { showAppUpdateToast(); return; }
+      if (!canAutoUpdate()) {
+        showAppUpdateToast();
+        if (canForceUpdate()) {
+          clearTimeout(autoUpdateTimer);
+          autoUpdateTimer = setTimeout(() => {
+            if (navigator.onLine && canForceUpdate()) hardUpdateApp();
+          }, 4000);
+        }
+        return;
+      }
       clearTimeout(autoUpdateTimer);
-      autoUpdateTimer = setTimeout(() => { if (canAutoUpdate()) hardUpdateApp(); }, 1500);
+      autoUpdateTimer = setTimeout(() => { if (canAutoUpdate()) hardUpdateApp(); }, 800);
     }
     let appUpdateShown = false;
 
@@ -6799,6 +6862,7 @@ function admFillCategories(selected) {
     }
 
     async function hardUpdateApp() {
+      if (!navigator.onLine) { showAppUpdateToast(); return; }
       try {
         if (navigator.serviceWorker) {
           const regs = await navigator.serviceWorker.getRegistrations();
@@ -6874,11 +6938,19 @@ function admFillCategories(selected) {
       } catch (e) {}
     });
 
+let swReloading = false;
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (swReloading || !appUpdateShown || !navigator.onLine) return;
+        swReloading = true;
+        hardUpdateApp();
+      });
+    }
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdates(); });
     window.addEventListener("focus", checkUpdates);
     window.addEventListener("pageshow", checkUpdates);
     window.addEventListener("online", checkUpdates);
-    setInterval(() => { if (document.visibilityState === "visible") checkUpdates(); }, 60000);
+    setInterval(() => { if (document.visibilityState === "visible") checkUpdates(); }, 15000);
   }
   let installPrompt = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
