@@ -2313,6 +2313,8 @@
   let SAVED = [];
   let HAS_SAVED = false;
   let catalogPending = true;
+  let catalogSynced = false;
+  let catalogError = "";
   let PRODUCTS = [];
 
   function loadSaved() {
@@ -2654,6 +2656,17 @@
         ? "No encontramos productos con ese nombre."
         : (catalogPending ? "Cargando productos..." : "Todavía no hay productos en la tienda.");
       productGrid.appendChild(p);
+      if (!PRODUCTS.length && !catalogPending && !catalogSynced && typeof FIREBASE_CONFIG !== "undefined" && FIREBASE_CONFIG.apiKey) {
+        p.textContent = "No pudimos cargar los productos. Revisa tu conexión.";
+        const retry = document.createElement("button");
+        retry.className = "product-add";
+        retry.type = "button";
+        retry.textContent = "Reintentar";
+        retry.addEventListener("click", () => {
+          location.replace(location.origin + location.pathname + "?_fresh=" + Date.now());
+        });
+        productGrid.appendChild(retry);
+      }
       return;
     }
 
@@ -6313,19 +6326,9 @@ function admFillCategories(selected) {
     try {
       firebase.initializeApp(FIREBASE_CONFIG);
       FB_DB = firebase.firestore();
-      let syncUnsubs = [];
-      firebase.auth().onAuthStateChanged((user) => {
-        syncUnsubs.forEach((u) => { try { u(); } catch (e) {} });
-        syncUnsubs = [];
-        startOrdersSync(); // suscribe/desuscribe los pedidos según la cuenta
-
-        // Aviso si la sesión de admin se perdió (el panel no debe seguir a ciegas).
-        if (user && localStorage.getItem("gliim_admin_session") === "1" && user.isAnonymous) {
-          showToast("Tu sesión de admin venció. Vuelve a iniciar sesión.");
-          try { if (!admPanel.hidden) admShowLogin(); } catch (e) {}
-        }
         SYNC_KEYS.forEach((key) => {
-          syncUnsubs.push(FB_DB.collection(SYNC_COL).doc(key).onSnapshot(async (snap) => {
+          FB_DB.collection(SYNC_COL).doc(key).onSnapshot(async (snap) => {
+            if (key === "gliim_products_v1") { catalogSynced = true; catalogPending = false; }
             if (!snap.exists) {
               const local = localStorage.getItem(key);
               if (local != null) syncUpload(key, local);
@@ -6356,8 +6359,17 @@ function admFillCategories(selected) {
             }
             if (merged !== incoming) syncUpload(key, merged);
             syncApply(key);
-          }, (err) => console.warn("GLIIM sync:", err.message)));
+          }, (err) => { console.warn("GLIIM sync:", err.message); if (key === "gliim_products_v1") { catalogError = err.message; catalogPending = false; if (!PRODUCTS.length) applyFilters(); } });
         });
+      firebase.auth().onAuthStateChanged((user) => {
+        startOrdersSync(); // suscribe/desuscribe los pedidos según la cuenta
+
+        // Aviso si la sesión de admin se perdió (el panel no debe seguir a ciegas).
+        if (user && localStorage.getItem("gliim_admin_session") === "1" && user.isAnonymous) {
+          showToast("Tu sesión de admin venció. Vuelve a iniciar sesión.");
+          try { if (!admPanel.hidden) admShowLogin(); } catch (e) {}
+        }
+
       });
       // Si el admin tiene sesión, Firebase restaura su cuenta real; si no, sesión anónima.
       // Nunca se inicia sesión anónima encima de una sesión de admin.
