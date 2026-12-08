@@ -3682,12 +3682,15 @@
   }
 
   // Si una foto falla (hosting lento o caido), reintentar una vez y luego ocultar el icono roto.
+  const failedImgUrls = new Set();
   document.addEventListener("error", (e) => {
     const img = e.target;
     if (!img || img.tagName !== "IMG") return;
     const src = img.getAttribute("src") || "";
     if (!src || src.startsWith("data:") || src.startsWith("blob:")) return;
-    if (img.dataset.retry === "1") { img.dataset.failed = "1"; return; }
+    const base = src.split("?")[0];
+    if (!navigator.onLine || failedImgUrls.has(base)) { img.dataset.failed = "1"; return; }
+    if (img.dataset.retry === "1") { failedImgUrls.add(base); img.dataset.failed = "1"; return; }
     img.dataset.retry = "1";
     setTimeout(() => {
       try {
@@ -6521,6 +6524,7 @@ function admFillCategories(selected) {
   }
   // Vencimiento automático de abonos sin necesidad de abrir admin.
   setInterval(() => {
+    if (document.visibilityState !== "visible") return;
     const hasExpired = ORDERS.some((o) =>
       orderIsAbono(o) && o.status === "pending" && o.initialPaid && !o.expired &&
       o.dueAt && Date.now() > new Date(o.dueAt).getTime());
@@ -6723,7 +6727,7 @@ function admFillCategories(selected) {
     window.addEventListener("focus", checkUpdates);
     window.addEventListener("pageshow", checkUpdates);
     window.addEventListener("online", checkUpdates);
-    setInterval(checkUpdates, 20000);
+    setInterval(() => { if (document.visibilityState === "visible") checkUpdates(); }, 60000);
   }
   let installPrompt = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
