@@ -2586,7 +2586,7 @@
   applyHome();
 
   /* ====================== PRECIOS POR TRAMOS ====================== */
-  const APP_BUILD = "20261208-133555";
+  const APP_BUILD = "20261208-142110";
   const TIER_MIN = { detal: 1, mayor: 6, gran: 40 };
   const TIER_LABEL = { detal: "Al detal", mayor: "Al mayor", gran: "Gran mayor" };
   const TIER_RANK = { detal: 0, mayor: 1, gran: 2 };
@@ -2904,13 +2904,17 @@
   loadCatalog();
   applyFilters();
 
-  searchInput.addEventListener("input", () => { searchQuery = searchInput.value; applyFilters(); });
+  searchInput.addEventListener("input", () => {
+    if (document.activeElement !== searchInput) { searchInput.value = ""; searchQuery = ""; applyFilters(); return; }
+    searchQuery = searchInput.value; applyFilters();
+  });
   // El navegador puede autocompletar el usuario guardado: se limpia y NUNCA filtra solo.
   const clearAutofillSearch = () => {
-    if (!searchQuery && document.activeElement !== searchInput) searchInput.value = "";
+    if (document.activeElement !== searchInput) { searchInput.value = ""; searchQuery = ""; applyFilters(); }
   };
   setTimeout(clearAutofillSearch, 400);
   window.addEventListener("pageshow", clearAutofillSearch);
+  searchInput.addEventListener("focus", () => { if (!searchQuery) searchInput.value = ""; });
 
   /* ====================== CARRITO ====================== */
   const CART_KEY = "gliim_cart_v1";
