@@ -362,6 +362,7 @@
   .product-media svg { width: 46%; height: auto; opacity: .55; }
   .product-media--photo { background: var(--surface-2); cursor: zoom-in; }
   .product-media--photo img { width: 100%; height: 100%; object-fit: contain; }
+  img[data-failed="1"] { opacity: 0; }
   .media-zoom {
     position: absolute; right: 8px; bottom: 8px; z-index: 2;
     width: 24px; height: 24px; border-radius: 50%;
@@ -3679,6 +3680,23 @@
     a.remove();
   }
 
+  // Si una foto falla (hosting lento o caido), reintentar una vez y luego ocultar el icono roto.
+  document.addEventListener("error", (e) => {
+    const img = e.target;
+    if (!img || img.tagName !== "IMG") return;
+    const src = img.getAttribute("src") || "";
+    if (!src || src.startsWith("data:") || src.startsWith("blob:")) return;
+    if (img.dataset.retry === "1") { img.dataset.failed = "1"; return; }
+    img.dataset.retry = "1";
+    setTimeout(() => {
+      try {
+        const u = new URL(src, location.href);
+        u.searchParams.set("_r", Date.now().toString());
+        img.src = u.toString();
+      } catch (err) {}
+    }, 1500);
+  }, true);
+
   pruneCart();
   syncTierWithCart();
   function initPasswordEyes() {
@@ -3777,6 +3795,10 @@
   // Si todo falla, conserva la imagen local.
   async function admHostImage(dataUrl) {
     if (!/^data:image\//.test(String(dataUrl))) return dataUrl;
+    // Fotos muy pesadas: reducir antes de subir para que carguen rapido en el telefono.
+    if (String(dataUrl).length > 350000) {
+      try { dataUrl = await admCompressImage(dataUrlToBlob(dataUrl), 900, 0.75); } catch (e) {}
+    }
     const cpUrl = localStorage.getItem(CPANEL_UPLOAD_STORE) || "";
     const cpKey = localStorage.getItem(CPANEL_KEY_STORE) || "";
     if (cpUrl && cpKey) {
