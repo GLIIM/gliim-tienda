@@ -1777,6 +1777,14 @@
           </label>
           <div class="adm-variants" id="adm-variants"></div>
           <button class="adm-btn-ghost" id="adm-add-variant" type="button" style="align-self: flex-start">+ Agregar modelo</button>
+          <div class="adm-field" id="adm-merge-wrap" hidden style="margin-top: 10px">
+            <span>&iquest;Qued&oacute; un producto fuera? &Uacute;nirlo como modelo</span>
+            <div class="adm-add-row">
+              <select id="adm-merge-target" aria-label="Producto destino"></select>
+              <button class="adm-btn-primary" id="adm-merge-btn" type="button">Unir como modelo</button>
+            </div>
+            <p class="adm-hint">El producto que editas se agrega como modelo del producto que elijas y se elimina de la lista.</p>
+          </div>
         </div>
 
         <p class="adm-error" id="adm-error" hidden></p>
@@ -2586,7 +2594,7 @@
   applyHome();
 
   /* ====================== PRECIOS POR TRAMOS ====================== */
-  const APP_BUILD = "20261208-142110";
+  const APP_BUILD = "20261208-180944";
   const TIER_MIN = { detal: 1, mayor: 6, gran: 40 };
   const TIER_LABEL = { detal: "Al detal", mayor: "Al mayor", gran: "Gran mayor" };
   const TIER_RANK = { detal: 0, mayor: 1, gran: 2 };
@@ -4049,6 +4057,8 @@ const ctrl = new AbortController();
     adm("adm-visibility-group").querySelectorAll("button").forEach((b, i) =>
       b.setAttribute("aria-checked", i === 0 ? "true" : "false"));
     admVariants = [];
+    const mergeWrap = document.getElementById("adm-merge-wrap");
+    if (mergeWrap) mergeWrap.hidden = true;
     const bulkStatus = document.getElementById("adm-bulk-models-status");
     if (bulkStatus) bulkStatus.textContent = "";
     admRenderVariants();
@@ -4543,6 +4553,16 @@ function admFillCategories(selected) {
     }
   }
 
+adm("adm-merge-btn").addEventListener("click", () => {
+    const sel = document.getElementById("adm-merge-target");
+    if (!admEditingId || !sel || !sel.value) return;
+    const source = admProducts.find((p) => p.id === admEditingId);
+    const target = admProducts.find((p) => p.id === sel.value);
+    if (!source || !target) return;
+    if (!confirm("\u00BFUnir \"" + source.name + "\" como modelo de \"" + target.name + "\"? El producto original se eliminar\u00E1.")) return;
+    admMergeAsModel(source.id, target.id);
+  });
+
   adm("adm-bulk-stop").addEventListener("click", () => { admBulkStop = true; });
   adm("adm-bulk-models").addEventListener("change", async (e) => {
     const files = [...(e.target.files || [])];
@@ -4748,6 +4768,55 @@ function admFillCategories(selected) {
     adm("adm-error").hidden = true;
     adm("adm-form-card").scrollIntoView({ behavior: "smooth", block: "start" });
     admShowView("form");
+    admFillMergeTargets(id);
+  }
+
+  function admFillMergeTargets(sourceId) {
+    const wrap = document.getElementById("adm-merge-wrap");
+    const sel = document.getElementById("adm-merge-target");
+    if (!wrap || !sel) return;
+    const others = admProducts.filter((p) => p.id !== sourceId);
+    wrap.hidden = others.length === 0;
+    sel.innerHTML = others.map((p) =>
+      `<option value="${esc(p.id)}">${admEscape(p.name)} (#${admEscape(p.code || "-")})</option>`).join("");
+  }
+
+  function admMergeAsModel(sourceId, targetId) {
+    const source = admProducts.find((p) => p.id === sourceId);
+    const target = admProducts.find((p) => p.id === targetId);
+    if (!source || !target || source.id === target.id) return false;
+    target.variants = target.variants || [];
+    const used = new Set(target.variants.map((v) => String(v.code || "")));
+    let seq = target.variants.length + 1;
+    const nextCode = () => { let c = target.code + "-" + seq; while (used.has(c)) { seq += 1; c = target.code + "-" + seq; } used.add(c); seq += 1; return c; };
+    const models = (source.variants && source.variants.length)
+      ? source.variants.map((v) => ({
+          name: source.name + (v.name ? " · " + v.name : ""),
+          img: v.img || source.img, price: v.price, mayor: v.mayor, granMayor: v.granMayor,
+          stock: v.stock, soldOut: v.soldOut
+        }))
+      : [{ name: source.name, img: source.img, price: source.price, mayor: source.mayor, granMayor: source.granMayor, stock: source.stock, soldOut: source.soldOut }];
+    models.forEach((m) => {
+      target.variants.push({
+        id: admUid(),
+        code: nextCode(),
+        name: m.name,
+        img: m.img || "",
+        price: (Number(m.price) > 0 ? Number(m.price) : null),
+        mayor: (Number(m.mayor) > 0 ? Number(m.mayor) : null),
+        granMayor: (Number(m.granMayor) > 0 ? Number(m.granMayor) : null),
+        stock: (m.stock == null ? null : Number(m.stock)),
+        soldOut: !!m.soldOut
+      });
+    });
+    admProducts = admProducts.filter((p) => p.id !== source.id);
+    admSave();
+    admRenderList();
+    admRefreshShop();
+    showToast(source.name + " se uni\u00F3 como modelo de " + target.name);
+    admResetForm();
+    admShowView("products");
+    return true;
   }
 
   function admDelete(id) {
