@@ -2224,9 +2224,9 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- Firebase (tiempo real). Si no carga, la tienda sigue funcionando localmente. -->
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" nonce="gliim2026"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" nonce="gliim2026"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js" nonce="gliim2026"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer nonce="gliim2026"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer nonce="gliim2026"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js" defer nonce="gliim2026"></script>
 
 <script nonce="gliim2026">
   const DEMO_PRODUCTS = [
@@ -2287,6 +2287,7 @@
   let bcvRate = 0;
   let SAVED = [];
   let HAS_SAVED = false;
+  let catalogPending = true;
   let PRODUCTS = [];
 
   function loadSaved() {
@@ -2626,7 +2627,7 @@
       p.className = "empty-msg";
       p.textContent = PRODUCTS.length
         ? "No encontramos productos con ese nombre."
-        : "Todavía no hay productos en la tienda.";
+        : (catalogPending ? "Cargando productos..." : "Todavía no hay productos en la tienda.");
       productGrid.appendChild(p);
       return;
     }
@@ -6317,6 +6318,7 @@ function admFillCategories(selected) {
   function syncApply(key) {
     try {
       if (key === "gliim_products_v1" || key === "gliim_categories_v1") {
+        if (key === "gliim_products_v1") catalogPending = false;
         if (key === "gliim_categories_v1") CATEGORIES = loadCategories();
         loadCatalog();
         renderAllCategories();
@@ -6449,7 +6451,14 @@ function admFillCategories(selected) {
     } catch (e) { console.warn("GLIIM pedidos push:", e.code || e.message); }
   }
 
-  initRealtime();
+  // Firebase carga diferido: se inicia cuando el navegador ya mostro la tienda.
+  if (document.readyState === "complete") initRealtime();
+  else window.addEventListener("load", initRealtime, { once: true });
+  setTimeout(() => {
+    if (!catalogPending) return;
+    catalogPending = false;
+    if (!PRODUCTS.length) applyFilters();
+  }, 5000);
 
   // Sin zoom de la página: solo la lupa permite pellizcar (Safari en iPhone).
   ["gesturestart", "gesturechange"].forEach((ev) =>
