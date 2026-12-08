@@ -2751,6 +2751,7 @@
   // Abono: reserva solo cuando el admin confirma la inicial (initialPaid).
   function orderHoldsStock(o) {
     if (!o || o.status !== "pending" || o.expired) return false;
+    if (o.stockDeducted) return false; // ya se descontÃ³ del inventario
     if (o.payMethod === "abono") {
       if (!o.initialPaid) return false;
       if (o.dueAt && Date.now() > new Date(o.dueAt).getTime()) return false;
@@ -4085,13 +4086,22 @@ const ctrl = new AbortController();
     const el = adm("adm-orders");
     if (!el) return;
     // marcar vencidos de abono (sin inicial) automáticamente
+    const canFinalize = (() => {
+      if (typeof firebase === "undefined" || !firebase.auth) return true;
+      const u = firebase.auth().currentUser;
+      return !u || u.email === ADMIN_FB_EMAIL;
+    })();
     let changed = false;
-    ORDERS.forEach((o) => {
+    if (canFinalize) ORDERS.forEach((o) => {
       if (orderIsAbono(o) && o.status === "pending" && o.initialPaid && !o.expired && o.dueAt && Date.now() > new Date(o.dueAt).getTime()) {
         o.expired = true;
         o.abonoFailed = true;
         o.expiredAt = new Date().toISOString();
         o.stockHeld = false;
+        if (o.stockDeducted) {
+          (o.items || []).forEach((i) => adjustStock(i, i.qty));
+          o.stockDeducted = false;
+        }
         changed = true;
       }
     });
@@ -4256,8 +4266,12 @@ function admRenderFinance() {
       if (!confirm("¿Confirmar que el cliente pagó la inicial de " + usd(Number(o.initialAmount || 5)) + " del pedido #" + o.number + "? Esto reservará el stock.")) return;
       o.initialPaid = true;
       o.initialPaidAt = new Date().toISOString();
-      o.stockHeld = true;
+      o.stockHeld = false;
       o.expired = false;
+      if (!o.stockDeducted) {
+        (o.items || []).forEach((i) => adjustStock(i, -i.qty));
+        o.stockDeducted = true;
+      }
       const abonoDays = Number(o.abonoDays) || 3;
       o.dueAt = new Date(Date.now() + abonoDays * 24 * 60 * 60 * 1000).toISOString();
       saveOrders();
@@ -4276,6 +4290,10 @@ function admRenderFinance() {
       o.abonoFailed = true;
       o.expiredAt = new Date().toISOString();
       o.stockHeld = false;
+      if (o.stockDeducted) {
+        (o.items || []).forEach((i) => adjustStock(i, i.qty));
+        o.stockDeducted = false;
+      }
       saveOrders();
       admRenderOrders();
       admRenderFinance();
@@ -4289,7 +4307,10 @@ function admRenderFinance() {
       const o = ORDERS.find((x) => x.id === paidBtn.dataset.orderPaid);
       if (!o || o.status !== "pending") return;
       if (!confirm("¿Marcar el pedido #" + o.number + " como PAGO COMPLETADO? Se descontará del inventario y pasará a proceso de envío.")) return;
-      (o.items || []).forEach((i) => adjustStock(i, -i.qty));
+      if (!o.stockDeducted) {
+        (o.items || []).forEach((i) => adjustStock(i, -i.qty));
+        o.stockDeducted = true;
+      }
       o.status = "paid";
       o.stockHeld = false;
       o.paidAt = new Date().toISOString();
@@ -4309,7 +4330,8 @@ function admRenderFinance() {
         ? "¿Marcar devolución del pedido #" + o.number + "? El inventario pagado regresará al stock."
         : "¿Marcar devolución/cancelación del pedido #" + o.number + "? El stock reservado se liberará.";
       if (!confirm(okMsg)) return;
-      if (wasPaid) (o.items || []).forEach((i) => adjustStock(i, i.qty));
+      if (o.stockDeducted || wasPaid) (o.items || []).forEach((i) => adjustStock(i, i.qty));
+      o.stockDeducted = false;
       o.status = "returned";
       o.stockHeld = false;
       o.returnedAt = new Date().toISOString();
@@ -6432,6 +6454,7 @@ function admFillCategories(selected) {
     if (o.receivedAt) rank += 0.1;
     if (o.expired) rank += 0.05;
     if (o.stockHeld) rank += 0.01;
+    if (o.stockDeducted) rank += 0.02;
     return rank;
   }
 
