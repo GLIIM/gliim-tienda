@@ -821,6 +821,9 @@
   .cart-line-bs { display: block; font-size: 9.5px; color: var(--fg-subtle); }
   .account-modal { width: min(460px, calc(100% - 24px)); z-index: 170; }
   .account-body { padding: 16px 20px 22px; overflow-y: auto; }
+  .standalone-hint { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; background: var(--bg); }
+  .standalone-hint p { margin: 0 0 8px; font-size: 11px; color: var(--fg-muted); line-height: 1.5; }
+  .standalone-actions { display: flex; gap: 6px; flex-wrap: wrap; }
   .account-tabs {
     display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
     background: var(--bg); border: 1px solid var(--border);
@@ -1236,6 +1239,7 @@
   .adm-variant-remove:hover { color: var(--brand-ink); }
   .adm-bulk-models { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
   .adm-bulk-models .adm-hint { flex: 1 1 100%; margin: 0; }
+  .adm-btn-primary[aria-disabled="true"] { opacity: .5; pointer-events: none; }
   .adm-variant-code { font-size: 8.5px; font-weight: 700; letter-spacing: .06em; color: var(--fg-subtle); text-transform: uppercase; }
   .adm-chip-mini.code { background: var(--fg); border-color: var(--fg); color: #fff; }
   .adm-textarea {
@@ -1755,7 +1759,7 @@
           <span>Modelos <em>opcional · si la pieza tiene varios diseños</em></span>
           <div class="adm-bulk-models">
             <input id="adm-bulk-models" type="file" accept="image/*" multiple hidden />
-            <button class="adm-btn-primary" id="adm-bulk-models-btn" type="button">Subir varias fotos de modelos</button>
+            <label class="adm-btn-primary" id="adm-bulk-models-btn" for="adm-bulk-models" role="button" tabindex="0">Subir varias fotos de modelos</label>
             <button class="adm-btn-ghost" id="adm-bulk-stop" type="button" hidden>Detener</button>
             <p class="adm-hint" id="adm-bulk-models-status"></p>
           </div>
@@ -2068,6 +2072,13 @@
 
   <div class="account-body">
     <div id="account-auth">
+      <div class="standalone-hint" id="standalone-hint" hidden>
+        <p>Estás usando la app instalada: guarda sus datos aparte del navegador. Si no puedes iniciar sesión, actualiza o limpia sus datos.</p>
+        <div class="standalone-actions">
+          <button class="cart-btn-ghost" id="standalone-update" type="button">Actualizar app</button>
+          <button class="cart-btn-ghost" id="standalone-clean" type="button">Limpiar datos</button>
+        </div>
+      </div>
       <div class="account-tabs">
         <button type="button" data-account-tab="login" aria-pressed="true">Iniciar sesión</button>
         <button type="button" data-account-tab="register" aria-pressed="false">Crear cuenta</button>
@@ -4489,7 +4500,6 @@ function admFillCategories(selected) {
     }
   }
 
-  adm("adm-bulk-models-btn").addEventListener("click", () => adm("adm-bulk-models").click());
   adm("adm-bulk-stop").addEventListener("click", () => { admBulkStop = true; });
   adm("adm-bulk-models").addEventListener("change", async (e) => {
     const files = [...(e.target.files || [])];
@@ -4499,7 +4509,7 @@ function admFillCategories(selected) {
     const status = adm("adm-bulk-models-status");
     const startBtn = adm("adm-bulk-models-btn");
     const stopBtn = adm("adm-bulk-stop");
-    startBtn.disabled = true;
+    startBtn.setAttribute("aria-disabled", "true");
     stopBtn.hidden = false;
     let hosted = 0, local = 0, done = 0;
     try {
@@ -4525,7 +4535,7 @@ function admFillCategories(selected) {
         }
       }
     } finally {
-      startBtn.disabled = false;
+      startBtn.removeAttribute("aria-disabled");
       stopBtn.hidden = true;
       status.textContent = (admBulkStop ? "Detenido. " : "Listo: ") + done + " modelo(s) agregados · " + hosted + " foto(s) al hospedaje" + (local ? " · " + local + " local(es) sin subir" : "") + ".";
       admRenderVariants();
@@ -5738,6 +5748,20 @@ function admFillCategories(selected) {
   document.querySelectorAll("[data-account-open]").forEach((btn) =>
     btn.addEventListener("click", accOpen));
   document.getElementById("account-close").addEventListener("click", accClose);
+  const standaloneMode = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  if (standaloneMode) {
+    const hint = document.getElementById("standalone-hint");
+    if (hint) hint.hidden = false;
+    const upd = document.getElementById("standalone-update");
+    if (upd) upd.addEventListener("click", () => {
+      if (typeof window.gliimUpdate === "function") window.gliimUpdate();
+      else location.reload();
+    });
+    const clean = document.getElementById("standalone-clean");
+    if (clean) clean.addEventListener("click", () => {
+      location.href = location.origin + location.pathname + "?clean=1";
+    });
+  }
   document.getElementById("account-overlay").addEventListener("click", accClose);
 
   // Muestra el botón ocupado mientras hace su trabajo (evita la sensación de "pegado").
