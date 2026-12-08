@@ -2448,7 +2448,7 @@
         ? `<span class="soldout-badge models-badge">${product.variants.length} modelos</span>`
         : "";
     if (product && product.img) {
-      return `<div class="product-media product-media--photo"><img loading="lazy" src="${esc(product.img)}" alt="${esc(product.name)}" />${badge}<span class="media-zoom" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span></div>`;
+      return `<div class="product-media product-media--photo"><img ${i === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" src="${esc(product.img)}" alt="${esc(product.name)}" />${badge}<span class="media-zoom" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span></div>`;
     }
     const [a, b] = GRADIENTS[i % GRADIENTS.length];
     const icon = ICONS[i % ICONS.length];
@@ -3096,7 +3096,7 @@
               const p = it.line;
               return `
                 <li class="cart-item">
-                  <div class="cart-thumb">${p.img ? `<img src="${esc(p.img)}" alt="" />` : esc(p.name.slice(0, 1).toUpperCase())}</div>
+                  <div class="cart-thumb">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" decoding="async" />` : esc(p.name.slice(0, 1).toUpperCase())}</div>
                   <div class="cart-info">
                     <div class="cart-line-top">
                       <p class="cart-item-name">${esc(p.name)}</p>
@@ -3297,7 +3297,7 @@
       const maxed = avail != null && inCart >= avail;
       return `
       <div class="model-card ${out ? "is-soldout" : ""}">
-        <div class="model-thumb">${v.img ? `<img src="${esc(v.img)}" alt="${esc(v.name)}" loading="lazy" /><span class="model-zoom" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>` : esc(v.name.slice(0, 1).toUpperCase())}</div>
+        <div class="model-thumb">${v.img ? `<img src="${esc(v.img)}" alt="${esc(v.name)}" loading="lazy" decoding="async" /><span class="model-zoom" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>` : esc(v.name.slice(0, 1).toUpperCase())}</div>
         <p class="model-name">${esc(v.name)}</p>
         ${v.code ? `<p class="model-code">#${esc(v.code)}</p>` : ""}
         <p class="model-price">${usd(activeUnit(v))}</p>
@@ -3982,7 +3982,7 @@ const ctrl = new AbortController();
       const li = document.createElement("li");
       li.className = "adm-item";
       li.innerHTML = `
-        <div class="adm-thumb">${p.img ? `<img src="${esc(p.img)}" alt="" />` : admEscape(p.name.slice(0, 1).toUpperCase())}</div>
+        <div class="adm-thumb">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" decoding="async" />` : admEscape(p.name.slice(0, 1).toUpperCase())}</div>
         <div class="adm-item-info">
           <p class="adm-item-name">${admEscape(p.name)}</p>
           <span class="adm-chip-mini code">#${admEscape(p.code || "—")}</span>
@@ -4348,7 +4348,7 @@ function admFillCategories(selected) {
       <div class="adm-variant" data-variant="${esc(v.id)}">
         <label class="adm-variant-photo" title="Foto del modelo">
           ${v.img
-            ? `<img src="${esc(v.img)}" alt="" />`
+            ? `<img src="${esc(v.img)}" alt="" loading="lazy" decoding="async" />`
             : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg>`}
           <input type="file" accept="image/*" data-vfile="${esc(v.id)}" hidden />
         </label>
@@ -5085,7 +5085,7 @@ function admFillCategories(selected) {
     return `
       <div class="order-item ${product ? "" : "order-missing"}">
         <button type="button" class="order-thumb" aria-label="Ampliar imagen de ${admEscape(label)}">
-          ${img ? `<img src="${esc(img)}" alt="" />` : admEscape(label.slice(0, 1).toUpperCase())}
+          ${img ? `<img src="${esc(img)}" alt="" decoding="async" />` : admEscape(label.slice(0, 1).toUpperCase())}
           <span class="order-zoom" aria-hidden="true">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           </span>
@@ -5240,7 +5240,7 @@ function admFillCategories(selected) {
   /* Lupa: ampliar la foto del producto */
   function zoomOpen(src, label, meta) {
     document.getElementById("zoom-media").innerHTML = src
-      ? `<img src="${esc(src)}" alt="" />`
+      ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" />`
       : `<span>${admEscape((label || "?").slice(0, 1).toUpperCase())}</span>`;
     document.getElementById("zoom-caption").textContent = label + (meta ? " · " + meta : "");
     document.getElementById("zoom-overlay").hidden = false;
