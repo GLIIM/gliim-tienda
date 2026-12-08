@@ -1234,6 +1234,8 @@
   .adm-variant-soldout input { width: 14px; height: 14px; accent-color: var(--brand); }
   .adm-variant-remove { margin-left: auto; border: 0; background: none; color: var(--fg-subtle); cursor: pointer; padding: 4px; }
   .adm-variant-remove:hover { color: var(--brand-ink); }
+  .adm-bulk-models { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .adm-bulk-models .adm-hint { flex: 1 1 100%; margin: 0; }
   .adm-variant-code { font-size: 8.5px; font-weight: 700; letter-spacing: .06em; color: var(--fg-subtle); text-transform: uppercase; }
   .adm-chip-mini.code { background: var(--fg); border-color: var(--fg); color: #fff; }
   .adm-textarea {
@@ -1751,6 +1753,16 @@
 
         <div class="adm-field">
           <span>Modelos <em>opcional · si la pieza tiene varios diseños</em></span>
+          <div class="adm-bulk-models">
+            <input id="adm-bulk-models" type="file" accept="image/*" multiple hidden />
+            <button class="adm-btn-primary" id="adm-bulk-models-btn" type="button">Subir varias fotos de modelos</button>
+            <button class="adm-btn-ghost" id="adm-bulk-stop" type="button" hidden>Detener</button>
+            <p class="adm-hint" id="adm-bulk-models-status"></p>
+          </div>
+          <label class="adm-field" style="margin-top: 10px">
+            <span>Portada del producto</span>
+            <select id="adm-cover-select"></select>
+          </label>
           <div class="adm-variants" id="adm-variants"></div>
           <button class="adm-btn-ghost" id="adm-add-variant" type="button" style="align-self: flex-start">+ Agregar modelo</button>
         </div>
@@ -2751,7 +2763,7 @@
   // Abono: reserva solo cuando el admin confirma la inicial (initialPaid).
   function orderHoldsStock(o) {
     if (!o || o.status !== "pending" || o.expired) return false;
-    if (o.stockDeducted) return false; // ya se descontÃ³ del inventario
+    if (o.stockDeducted) return false; // ya se descontó del inventario
     if (o.payMethod === "abono") {
       if (!o.initialPaid) return false;
       if (o.dueAt && Date.now() > new Date(o.dueAt).getTime()) return false;
@@ -3763,6 +3775,7 @@ const footerBuild = document.getElementById("footer-build");
   let admMaterial = "acero";
   let admSoldOut = false;
   let admVariants = [];
+  let admBulkStop = false;
   let admPhotoData = "";
 
   const admMoney = (n) => "$" + Number(n).toFixed(2).replace(".", ",");
@@ -3996,6 +4009,8 @@ const ctrl = new AbortController();
     adm("adm-stock-group").querySelectorAll("button").forEach((b, i) =>
       b.setAttribute("aria-checked", i === 0 ? "true" : "false"));
     admVariants = [];
+    const bulkStatus = document.getElementById("adm-bulk-models-status");
+    if (bulkStatus) bulkStatus.textContent = "";
     admRenderVariants();
     adm("adm-category").selectedIndex = 0;
   }
@@ -4462,7 +4477,60 @@ function admFillCategories(selected) {
           <span class="adm-variant-code">${v.code ? "#" + admEscape(v.code) : "código automático"}</span>
         </div>
       </div>`).join("");
+    const coverSel = document.getElementById("adm-cover-select");
+    if (coverSel) {
+      const withImg = admVariants.filter((v) => v.img);
+      coverSel.innerHTML = '<option value="">Foto principal (la de arriba)</option>' +
+        withImg.map((v) => `<option value="${esc(v.id)}" ${v.img === admPhotoData ? "selected" : ""}>Modelo ${admVariants.indexOf(v) + 1}${v.name ? " · " + esc(v.name) : ""}</option>`).join("");
+      coverSel.onchange = () => {
+        const v = admVariants.find((x) => x.id === coverSel.value);
+        if (v && v.img) { admShowPhoto(v.img); admRenderVariants(); }
+      };
+    }
   }
+
+  adm("adm-bulk-models-btn").addEventListener("click", () => adm("adm-bulk-models").click());
+  adm("adm-bulk-stop").addEventListener("click", () => { admBulkStop = true; });
+  adm("adm-bulk-models").addEventListener("change", async (e) => {
+    const files = [...(e.target.files || [])];
+    e.target.value = "";
+    if (!files.length) return;
+    admBulkStop = false;
+    const status = adm("adm-bulk-models-status");
+    const startBtn = adm("adm-bulk-models-btn");
+    const stopBtn = adm("adm-bulk-stop");
+    startBtn.disabled = true;
+    stopBtn.hidden = false;
+    let hosted = 0, local = 0, done = 0;
+    try {
+      for (let i = 0; i < files.length; i++) {
+        if (admBulkStop) break;
+        status.textContent = "Procesando " + (i + 1) + " de " + files.length + "...";
+        try {
+          const data = await admCompressImage(files[i], 800, 0.78);
+          let url = await admHostImage(data);
+          if (/^data:image/.test(url)) url = await admHostImage(data); // reintento
+          if (/^data:image/.test(url)) {
+            try { url = await admCompressImage(dataUrlToBlob(url), 600, 0.65); } catch (err) {}
+            local += 1;
+          } else {
+            hosted += 1;
+          }
+          admVariants.push({ id: admUid(), name: "Modelo " + (admVariants.length + 1), img: url, price: "", mayor: "", granMayor: "", stock: "", soldOut: false });
+          if (!admPhotoData && url) admShowPhoto(url);
+          admRenderVariants();
+          done += 1;
+        } catch (err) {
+          local += 1;
+        }
+      }
+    } finally {
+      startBtn.disabled = false;
+      stopBtn.hidden = true;
+      status.textContent = (admBulkStop ? "Detenido. " : "Listo: ") + done + " modelo(s) agregados · " + hosted + " foto(s) al hospedaje" + (local ? " · " + local + " local(es) sin subir" : "") + ".";
+      admRenderVariants();
+    }
+  });
 
   adm("adm-add-variant").addEventListener("click", () => {
     admVariants.push({ id: admUid(), name: "", img: "", price: "", mayor: "", granMayor: "", stock: "", soldOut: false });
