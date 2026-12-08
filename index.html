@@ -3403,7 +3403,7 @@
     const orderTotal = cartTotal() + abonoFee;
     const initial = isAbono ? Math.min(5, orderTotal) : 0;
     const dueAt = null; // el plazo empieza al confirmar la inicial
-    const lines = items.map((it, idx) => (idx + 1) + ". " + it.line.name + (it.line.variantName ? " (" + it.line.variantName + ")" : "") + " x" + it.qty + " - " + usd(activeUnit(it.line) * it.qty)).join("\n");
+    const lines = items.map((it, idx) => (idx + 1) + ". " + it.line.name + (it.line.variantName ? " (" + it.line.variantName + ")" : "") + (it.line.code ? " #" + it.line.code : "") + " x " + it.qty + " - " + usd(activeUnit(it.line) * it.qty)).join("\n");
     const msg =
       "*NUEVO PEDIDO #" + orderNumber + " - GLIIM*\n\n" +
       "Recibe: " + c.name + (c.last ? " " + c.last : "") + "\n" +
@@ -5148,7 +5148,7 @@ function admFillCategories(selected) {
 
   function admParseOrder(text) {
     const items = [];
-    const re = /(\d+)\.\s+(.+?)(?:\s+[\u00b7\u00d7]\s+|\s+x\s+|\s+)(\d+)(?=\s|$)/g;
+    const re = /(\d+)\.\s+(.+?)(?:\s*[\u00b7\u00d7]\s*|\s*x\s*|\s+)(\d+)(?=\s|$)/g;
     let m;
     while ((m = re.exec(String(text || "")))) {
       const label = m[2].trim();
